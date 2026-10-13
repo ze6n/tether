@@ -25,3 +25,7 @@ dist-ssr
 
 # Documentation and local notes
 *.md
+
+# Cargo
+target/
+/target
