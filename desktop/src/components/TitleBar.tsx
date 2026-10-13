@@ -1,0 +1,362 @@
+import React, { useRef, useState, useEffect } from "react";
+import { Home, Folder, Plus } from "lucide-react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { AnimatePresence, motion } from "motion/react";
+import { Tab } from "../types";
+import { TabItem } from "./TabItem";
+
+const appWindow = getCurrentWindow();
+
+// Tab sizing thresholds (in pixels)
+const PREFERRED_ACTIVE = 200;
+const PREFERRED_INACTIVE = 130;
+const MIN_ACTIVE = 100;
+const MIN_INACTIVE = 68;
+const TAB_GAP = 6;
+const PLUS_BUTTON_WIDTH = 30;
+const PLUS_GAP = 6;
+const MIN_DRAG_BUFFER = 8; // Minimal buffer to allow tabs to use full titlebar width
+const FIXED_DEFAULT_TABS_WIDTH = 205; // Home tab + File Transfer tab + gaps + divider
+
+interface TitleBarProps {
+  tabs: Tab[];
+  activeTabId: string;
+  isFullscreen: boolean;
+  onSelectTab: (id: string) => void;
+  onCloseTab: (id: string, e: React.MouseEvent) => void;
+  onNewTab: () => void;
+}
+
+export const TitleBar: React.FC<TitleBarProps> = ({
+  tabs,
+  activeTabId,
+  isFullscreen,
+  onSelectTab,
+  onCloseTab,
+  onNewTab,
+}) => {
+  const headerRef = useRef<HTMLElement>(null);
+  const [headerWidth, setHeaderWidth] = useState<number>(800);
+  const tabsScrollRef = useRef<HTMLDivElement>(null);
+  const activeTabRef = useRef<HTMLDivElement>(null);
+
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  // Measure titlebar width in real-time on window resize
+  useEffect(() => {
+    if (!headerRef.current) return;
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        setHeaderWidth(entry.contentRect.width);
+      }
+    });
+    observer.observe(headerRef.current);
+    return () => observer.disconnect();
+  }, []);
+
+  // Compute available space for tabs using reclaimed right-side width
+  const trafficLightsWidth = isFullscreen ? 10 : 78;
+  const paddingX = 24; // 12px left + 12px right padding
+  const fixedOverhead =
+    trafficLightsWidth +
+    FIXED_DEFAULT_TABS_WIDTH +
+    paddingX +
+    PLUS_BUTTON_WIDTH +
+    PLUS_GAP +
+    MIN_DRAG_BUFFER;
+  const availableTabsWidth = Math.max(80, headerWidth - fixedOverhead);
+
+  const N = tabs.length;
+  const inactiveCount = Math.max(0, N - 1);
+  const totalGaps = Math.max(0, N - 1) * TAB_GAP;
+
+  const totalPreferred =
+    PREFERRED_ACTIVE + inactiveCount * PREFERRED_INACTIVE + totalGaps;
+  const totalMinimum = MIN_ACTIVE + inactiveCount * MIN_INACTIVE + totalGaps;
+
+  let activeTabWidth = PREFERRED_ACTIVE;
+  let inactiveTabWidth = PREFERRED_INACTIVE;
+
+  if (totalPreferred <= availableTabsWidth) {
+    // 1. Comfortable zone: Full preferred widths
+    activeTabWidth = PREFERRED_ACTIVE;
+    inactiveTabWidth = PREFERRED_INACTIVE;
+  } else if (totalMinimum <= availableTabsWidth) {
+    // 2. Dynamic shrink zone: Gracefully compress tabs down to their limit
+    const t =
+      (availableTabsWidth - totalMinimum) /
+      Math.max(1, totalPreferred - totalMinimum);
+    activeTabWidth = Math.round(
+      MIN_ACTIVE + (PREFERRED_ACTIVE - MIN_ACTIVE) * t
+    );
+    inactiveTabWidth = Math.round(
+      MIN_INACTIVE + (PREFERRED_INACTIVE - MIN_INACTIVE) * t
+    );
+  } else {
+    // 3. Limit reached: Clamp at minimum size and activate horizontal scroll
+    activeTabWidth = MIN_ACTIVE;
+    inactiveTabWidth = MIN_INACTIVE;
+  }
+
+  const currentTabsTotalWidth =
+    N === 0 ? 0 : activeTabWidth + inactiveCount * inactiveTabWidth + totalGaps;
+  const tabsContainerMaxWidth = Math.min(
+    availableTabsWidth,
+    currentTabsTotalWidth
+  );
+
+  // Auto-scroll active tab into view when active tab changes or new tab is added
+  useEffect(() => {
+    if (activeTabRef.current) {
+      activeTabRef.current.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+        inline: "nearest",
+      });
+    }
+  }, [activeTabId, tabs.length]);
+
+  // Track scroll overflow for subtle edge fade indicators
+  // Track scroll overflow for subtle edge fade indicators
+  const checkScroll = () => {
+    const el = tabsScrollRef.current;
+    if (!el) return;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    setCanScrollLeft(el.scrollLeft > 2);
+    setCanScrollRight(maxScroll - el.scrollLeft > 2);
+  };
+
+  useEffect(() => {
+    const el = tabsScrollRef.current;
+    if (!el) return;
+    checkScroll();
+    el.addEventListener("scroll", checkScroll, { passive: true });
+    return () => el.removeEventListener("scroll", checkScroll);
+  }, [tabs, activeTabId, headerWidth, activeTabWidth, inactiveTabWidth]);
+
+  // Translate standard mouse wheel vertical scrolling to horizontal scroll without boundary jitter
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    const el = tabsScrollRef.current;
+    if (!el) return;
+
+    const delta = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+    if (delta === 0) return;
+
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    if (maxScroll <= 0) return;
+
+    const current = el.scrollLeft;
+    const next = Math.max(0, Math.min(maxScroll, current + delta));
+
+    // Clamp and only update if value actually changes to eliminate edge flicker
+    if (next !== current) {
+      el.scrollLeft = next;
+      checkScroll();
+    }
+  };
+
+  const handleMouseDown = async (e: React.MouseEvent<HTMLElement>) => {
+    if (e.button !== 0) return;
+
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('[data-no-drag="true"], button, [role="tab"]')) {
+      return;
+    }
+
+    if (!isFullscreen) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      if (e.clientX - rect.left < 80) {
+        return;
+      }
+    }
+
+    try {
+      await appWindow.startDragging();
+    } catch (err) {
+      console.error("Failed to start dragging:", err);
+    }
+  };
+
+  const handleDoubleClick = async (e: React.MouseEvent<HTMLElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('[data-no-drag="true"], button, [role="tab"]')) {
+      return;
+    }
+
+    if (!isFullscreen) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      if (e.clientX - rect.left < 80) {
+        return;
+      }
+    }
+
+    try {
+      await appWindow.toggleMaximize();
+    } catch (err) {
+      console.error("Failed to toggle maximize:", err);
+    }
+  };
+
+  return (
+    <header
+      ref={headerRef}
+      className="custom-titlebar flex items-center h-[48px] relative select-none"
+      data-tauri-drag-region="deep"
+      onMouseDown={handleMouseDown}
+      onDoubleClick={handleDoubleClick}
+      style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
+    >
+      {/* 1. Traffic Lights Exclusion Zone: Animated collapse when in Fullscreen */}
+      <motion.div
+        animate={{ width: trafficLightsWidth }}
+        transition={{
+          type: "spring",
+          stiffness: 420,
+          damping: 32,
+          mass: 0.8,
+        }}
+        className="shrink-0 h-full pointer-events-none overflow-hidden"
+        data-no-drag="true"
+        style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+      />
+
+      {/* 2. Permanent Default Tabs (Home & File Transfer) */}
+      <div
+        className="flex items-center gap-1.5 shrink-0"
+        data-no-drag="true"
+        style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTabId === "home"}
+          data-no-drag="true"
+          title="Home"
+          onClick={() => onSelectTab("home")}
+          className={`
+            group h-[30px] flex items-center gap-1.5 px-2.5 rounded-lg select-none cursor-pointer shrink-0 transition-colors duration-150 text-xs font-medium
+            ${
+              activeTabId === "home"
+                ? "bg-white/[0.10] border border-white/[0.08] shadow-sm text-white"
+                : "bg-white/[0.04] hover:bg-white/[0.08] border border-transparent hover:border-white/[0.05] text-neutral-400 hover:text-neutral-200"
+            }
+          `}
+          style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+        >
+          <Home size={14} strokeWidth={2} className="shrink-0" />
+          <span>Home</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTabId === "file-transfer"}
+          data-no-drag="true"
+          title="File Transfer"
+          onClick={() => onSelectTab("file-transfer")}
+          className={`
+            group h-[30px] flex items-center gap-1.5 px-2.5 rounded-lg select-none cursor-pointer shrink-0 transition-colors duration-150 text-xs font-medium
+            ${
+              activeTabId === "file-transfer"
+                ? "bg-white/[0.10] border border-white/[0.08] shadow-sm text-white"
+                : "bg-white/[0.04] hover:bg-white/[0.08] border border-transparent hover:border-white/[0.05] text-neutral-400 hover:text-neutral-200"
+            }
+          `}
+          style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+        >
+          <Folder size={14} strokeWidth={2} className="shrink-0" />
+          <span>File Transfer</span>
+        </button>
+      </div>
+
+      {/* Subtle Vertical Divider: perfectly centered with equal 6px spacing on both sides */}
+      <div className="h-4 w-[1px] bg-white/10 mx-1.5 shrink-0" aria-hidden="true" />
+
+      {/* 3. Session Tabs with Dynamic Shrink & Horizontal Scroll */}
+      <div className="flex items-center min-w-0 max-w-full">
+        {/* Relative container wrapping the scrollable strip and edge fade masks */}
+        {tabs.length > 0 && (
+          <div
+            className="relative flex items-center min-w-0"
+            style={{ maxWidth: tabsContainerMaxWidth }}
+          >
+            {/* Left Fade Mask (Persistent with smooth opacity transition) */}
+            <div
+              className={`pointer-events-none absolute left-0 top-0 bottom-0 w-5 z-20 bg-gradient-to-r from-[color-mix(in_oklab,var(--sidebar)_90%,transparent)] to-transparent rounded-l-lg transition-opacity duration-150 ${
+                canScrollLeft ? "opacity-100" : "opacity-0"
+              }`}
+              aria-hidden="true"
+            />
+
+            {/* Horizontally scrollable tab strip */}
+            <div
+              ref={tabsScrollRef}
+              onWheel={handleWheel}
+              className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 [overscroll-behavior-x:contain]"
+            >
+              <AnimatePresence mode="popLayout" initial={false}>
+                {tabs.map((tab) => {
+                  const isActive = tab.id === activeTabId;
+                  return (
+                    <TabItem
+                      key={tab.id}
+                      ref={isActive ? activeTabRef : undefined}
+                      tab={tab}
+                      isActive={isActive}
+                      targetWidth={isActive ? activeTabWidth : inactiveTabWidth}
+                      onSelect={onSelectTab}
+                      onClose={onCloseTab}
+                    />
+                  );
+                })}
+              </AnimatePresence>
+            </div>
+
+            {/* Right Fade Mask (Persistent with smooth opacity transition) */}
+            <div
+              className={`pointer-events-none absolute right-0 top-0 bottom-0 w-5 z-20 bg-gradient-to-l from-[color-mix(in_oklab,var(--sidebar)_90%,transparent)] to-transparent rounded-r-lg transition-opacity duration-150 ${
+                canScrollRight ? "opacity-100" : "opacity-0"
+              }`}
+              aria-hidden="true"
+            />
+          </div>
+        )}
+
+        {/* Plus (+) Button: Pinned adjacent to tabs, always accessible */}
+        <motion.button
+          layout
+          type="button"
+          data-no-drag="true"
+          title="New Tab"
+          aria-label="New Tab"
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onNewTab();
+          }}
+          transition={{
+            type: "spring",
+            stiffness: 450,
+            damping: 32,
+            mass: 0.8,
+          }}
+          className={`w-[30px] h-[30px] flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/[0.08] rounded-lg transition-colors cursor-pointer shrink-0 ${
+            tabs.length > 0 ? "ml-1.5" : ""
+          }`}
+          style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+        >
+          <Plus size={16} strokeWidth={2.2} />
+        </motion.button>
+      </div>
+
+      {/* 3. Window Drag Region on the remaining right side */}
+      <div
+        className="flex-1 min-w-[8px] h-full"
+        data-tauri-drag-region="deep"
+        style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
+      />
+    </header>
+  );
+};
+
