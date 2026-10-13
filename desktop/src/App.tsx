@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Tab } from "./types";
 import { TitleBar } from "./components/TitleBar";
+import { NewTabSearch } from "./components/NewTabSearch";
 import "./App.css";
 
 const appWindow = getCurrentWindow();
@@ -98,11 +99,41 @@ function App() {
       />
 
       <main className="main-content bg-background text-foreground relative w-full h-full overflow-hidden">
-        {activeTabId === "home" && <h1 className="center-text">Home</h1>}
-        {activeTabId === "file-transfer" && <h1 className="center-text">File Transfer</h1>}
-        {activeTabId !== "home" && activeTabId !== "file-transfer" && (
-          <h1 className="center-text">{tabs.find((t) => t.id === activeTabId)?.title || "SSH Client"}</h1>
-        )}
+        {(() => {
+          const currentTab = tabs.find((t) => t.id === activeTabId);
+
+          if (currentTab?.type === "new-tab") {
+            return (
+              <div className="w-full h-full flex flex-col items-center justify-start pt-24 px-4">
+                <NewTabSearch
+                  onSelectLocalTerminal={() => {
+                    setTabs((prev) =>
+                      prev.map((t) =>
+                        t.id === activeTabId
+                          ? {
+                              ...t,
+                              title: "Local Terminal",
+                              type: "terminal",
+                            }
+                          : t
+                      )
+                    );
+                  }}
+                />
+              </div>
+            );
+          }
+
+          if (activeTabId === "home") {
+            return <h1 className="center-text">Home</h1>;
+          }
+
+          if (activeTabId === "file-transfer") {
+            return <h1 className="center-text">File Transfer</h1>;
+          }
+
+          return <h1 className="center-text">{currentTab?.title || "SSH Client"}</h1>;
+        })()}
       </main>
     </div>
   );
