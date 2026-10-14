@@ -5,7 +5,7 @@
   "tsx": true,
   "tailwind": {
     "config": "",
-    "css": "../../desktop/src/App.css",
+    "css": "../../src/App.css",
     "baseColor": "taupe",
     "cssVariables": true,
     "prefix": ""
