@@ -1,3 +1,5 @@
+pub mod pty;
+
 #[cfg(target_os = "macos")]
 fn set_traffic_lights_hidden(window: &tauri::WebviewWindow, hidden: bool) {
     if let Ok(ns_win) = window.ns_window() {
@@ -239,6 +241,7 @@ fn setup_window_fullscreen_listeners(window: &tauri::WebviewWindow) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(pty::PtyManager::new())
         .setup(|app| {
             use tauri::Manager;
             if let Some(window) = app.get_webview_window("main") {
@@ -323,7 +326,11 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            show_traffic_lights
+            show_traffic_lights,
+            pty::spawn_pty,
+            pty::write_pty,
+            pty::resize_pty,
+            pty::close_pty
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
