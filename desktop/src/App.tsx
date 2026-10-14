@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Tab } from "./types";
 import { TitleBar } from "./components/TitleBar";
 import { NewTabSearch } from "./components/NewTabSearch";
+import { TerminalView } from "./components/TerminalView";
 import "./App.css";
 
 const appWindow = getCurrentWindow();
@@ -43,6 +44,8 @@ function App() {
   const closeTabById = useCallback((id: string) => {
     if (id === "home" || id === "file-transfer") return;
 
+    invoke("close_pty", { id }).catch(console.error);
+
     setTabs((prev) => {
       const filtered = prev.filter((t) => t.id !== id);
 
@@ -69,6 +72,12 @@ function App() {
     e.stopPropagation();
     closeTabById(id);
   };
+
+  const handleTitleChange = useCallback((id: string, title: string) => {
+    setTabs((prev) =>
+      prev.map((t) => (t.id === id ? { ...t, title } : t))
+    );
+  }, []);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -99,8 +108,30 @@ function App() {
       />
 
       <main className="main-content bg-background text-foreground relative w-full h-full overflow-hidden">
+        {tabs
+          .filter((t) => t.type === "terminal")
+          .map((t) => (
+            <div
+              key={t.id}
+              className={`w-full h-full absolute inset-0 ${
+                activeTabId === t.id ? "block" : "hidden"
+              }`}
+            >
+              <TerminalView
+                tabId={t.id}
+                isActive={activeTabId === t.id}
+                onExit={() => closeTabById(t.id)}
+                onTitleChange={(title) => handleTitleChange(t.id, title)}
+              />
+            </div>
+          ))}
+
         {(() => {
           const currentTab = tabs.find((t) => t.id === activeTabId);
+
+          if (currentTab?.type === "terminal") {
+            return null;
+          }
 
           if (currentTab?.type === "new-tab") {
             return (
