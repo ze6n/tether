@@ -97,7 +97,7 @@ function App() {
   }, [activeTabId, closeTabById]);
 
   return (
-    <div className={`window-frame ${isFullscreen ? "is-fullscreen" : ""}`}>
+    <div className="window-frame">
       <TitleBar
         tabs={tabs}
         activeTabId={activeTabId}

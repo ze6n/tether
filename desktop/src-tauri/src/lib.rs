@@ -130,6 +130,72 @@ fn set_window_fullscreen_backdrop(window: &tauri::WebviewWindow, is_fullscreen_o
 }
 
 #[cfg(target_os = "macos")]
+fn set_window_layer_styling(window: &tauri::WebviewWindow, is_fullscreen: bool) {
+    if let Ok(ns_win) = window.ns_window() {
+        use objc2::msg_send;
+        use objc2::runtime::AnyObject;
+        let ns_win = ns_win as *const AnyObject;
+        unsafe {
+            let scale: f64 = msg_send![ns_win, backingScaleFactor];
+            let radius: f64 = if is_fullscreen { 0.0 } else { 10.0 };
+            let border_w: f64 = if is_fullscreen { 0.0 } else { 1.0 / scale.max(1.0) };
+
+            let border_color: *mut AnyObject = msg_send![
+                objc2::class!(NSColor),
+                colorWithWhite: 1.0f64,
+                alpha: 0.15f64
+            ];
+            let cg_color: *mut AnyObject = msg_send![border_color, CGColor];
+
+            let content_view: *mut AnyObject = msg_send![ns_win, contentView];
+            if !content_view.is_null() {
+                let _: () = msg_send![content_view, setWantsLayer: true];
+                let cv_layer: *mut AnyObject = msg_send![content_view, layer];
+                if !cv_layer.is_null() {
+                    let _: () = msg_send![cv_layer, setCornerRadius: radius];
+                    let _: () = msg_send![cv_layer, setMasksToBounds: true];
+                    let _: () = msg_send![cv_layer, setBorderWidth: border_w];
+                    let _: () = msg_send![cv_layer, setBorderColor: cg_color];
+                }
+            }
+        }
+    }
+
+    let _ = window.with_webview(move |webview| {
+        unsafe {
+            use objc2::msg_send;
+            use objc2::runtime::AnyObject;
+            let wk_webview = webview.inner() as *const AnyObject;
+            let _: () = msg_send![wk_webview, setWantsLayer: true];
+            let wv_layer: *mut AnyObject = msg_send![wk_webview, layer];
+            if !wv_layer.is_null() {
+                let ns_win: *mut AnyObject = msg_send![wk_webview, window];
+                let scale: f64 = if !ns_win.is_null() {
+                    msg_send![ns_win, backingScaleFactor]
+                } else {
+                    2.0
+                };
+
+                let radius: f64 = if is_fullscreen { 0.0 } else { 10.0 };
+                let border_w: f64 = if is_fullscreen { 0.0 } else { 1.0 / scale.max(1.0) };
+
+                let border_color: *mut AnyObject = msg_send![
+                    objc2::class!(NSColor),
+                    colorWithWhite: 1.0f64,
+                    alpha: 0.15f64
+                ];
+                let cg_color: *mut AnyObject = msg_send![border_color, CGColor];
+
+                let _: () = msg_send![wv_layer, setCornerRadius: radius];
+                let _: () = msg_send![wv_layer, setMasksToBounds: true];
+                let _: () = msg_send![wv_layer, setBorderWidth: border_w];
+                let _: () = msg_send![wv_layer, setBorderColor: cg_color];
+            }
+        }
+    });
+}
+
+#[cfg(target_os = "macos")]
 fn setup_window_fullscreen_listeners(window: &tauri::WebviewWindow) {
     use objc2_foundation::{ns_string, NSNotificationCenter};
     use block2::RcBlock;
@@ -152,6 +218,7 @@ fn setup_window_fullscreen_listeners(window: &tauri::WebviewWindow) {
             trans_enter.store(true, Ordering::SeqCst);
             set_traffic_lights_alpha(&w_enter, 0.0);
             set_window_fullscreen_backdrop(&w_enter, true);
+            set_window_layer_styling(&w_enter, true);
         });
         unsafe {
             let _ = center.addObserverForName_object_queue_usingBlock(
@@ -204,6 +271,7 @@ fn setup_window_fullscreen_listeners(window: &tauri::WebviewWindow) {
         let block_did_exit = RcBlock::new(move |_note: NonNull<objc2_foundation::NSNotification>| {
             trans_did_exit.store(false, Ordering::SeqCst);
             set_window_fullscreen_backdrop(&w_did_exit, false);
+            set_window_layer_styling(&w_did_exit, false);
             center_traffic_lights(&w_did_exit);
             set_traffic_lights_hidden(&w_did_exit, false);
             set_traffic_lights_alpha(&w_did_exit, 1.0);
@@ -254,7 +322,7 @@ pub fn run() {
                     use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial, NSVisualEffectState};
                     let _ = apply_vibrancy(
                         &window,
-                        NSVisualEffectMaterial::HudWindow,
+                        NSVisualEffectMaterial::UnderWindowBackground,
                         Some(NSVisualEffectState::Active),
                         None,
                     );
@@ -289,7 +357,7 @@ pub fn run() {
                         }
                     }
 
-                    // Set WKWebView to DarkAqua, drawsBackground to NO, and underPageBackgroundColor to black
+                    // Set WKWebView to DarkAqua, drawsBackground to NO, and underPageBackgroundColor to clearColor
                     let _ = window.with_webview(|webview| {
                         unsafe {
                             use objc2::msg_send;
@@ -306,13 +374,14 @@ pub fn run() {
                             let no_bool: *mut AnyObject = msg_send![objc2::class!(NSNumber), numberWithBool: false];
                             let _: () = msg_send![wk_webview, setValue: no_bool, forKey: ns_string!("drawsBackground")];
 
-                            let black: *mut AnyObject = msg_send![objc2::class!(NSColor), blackColor];
-                            let _: () = msg_send![wk_webview, setUnderPageBackgroundColor: black];
+                            let clear_color: *mut AnyObject = msg_send![objc2::class!(NSColor), clearColor];
+                            let _: () = msg_send![wk_webview, setUnderPageBackgroundColor: clear_color];
                         }
                     });
 
                     let is_fs = window.is_fullscreen().unwrap_or(false);
                     set_window_fullscreen_backdrop(&window, is_fs);
+                    set_window_layer_styling(&window, is_fs);
 
                     setup_window_fullscreen_listeners(&window);
                 }
