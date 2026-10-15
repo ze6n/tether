@@ -1,3 +1,4 @@
+pub mod db;
 pub mod pty;
 
 #[cfg(target_os = "macos")]
@@ -312,6 +313,10 @@ pub fn run() {
         .manage(pty::PtyManager::new())
         .setup(|app| {
             use tauri::Manager;
+
+            let db_state = db::init_db(app.handle())?;
+            app.manage(db_state);
+
             if let Some(window) = app.get_webview_window("main") {
                 #[cfg(target_os = "macos")]
                 {

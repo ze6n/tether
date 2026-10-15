@@ -1,0 +1,33 @@
+use std::fs;
+use std::sync::Mutex;
+use rusqlite::Connection;
+use tauri::Manager;
+
+pub struct DbState(pub Mutex<Connection>);
+
+pub fn init_db(app_handle: &tauri::AppHandle) -> Result<DbState, Box<dyn std::error::Error>> {
+    let app_dir = app_handle
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("Failed to resolve app data directory: {}", e))?;
+
+    if !app_dir.exists() {
+        fs::create_dir_all(&app_dir)
+            .map_err(|e| format!("Failed to create database directory {:?}: {}", app_dir, e))?;
+    }
+
+    let db_path = app_dir.join("app.db");
+    let conn = Connection::open(&db_path)
+        .map_err(|e| format!("Failed to open database at {:?}: {}", db_path, e))?;
+
+    conn.pragma_update(None, "journal_mode", "WAL")
+        .map_err(|e| format!("Failed to set journal_mode=WAL: {}", e))?;
+    conn.pragma_update(None, "synchronous", "NORMAL")
+        .map_err(|e| format!("Failed to set synchronous=NORMAL: {}", e))?;
+    conn.pragma_update(None, "foreign_keys", "ON")
+        .map_err(|e| format!("Failed to set foreign_keys=ON: {}", e))?;
+
+    println!("[db] Initialized SQLite connection at {:?}", db_path);
+
+    Ok(DbState(Mutex::new(conn)))
+}
