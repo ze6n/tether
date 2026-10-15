@@ -5,6 +5,7 @@ import { Tab } from "./types";
 import { TitleBar } from "./components/TitleBar";
 import { NewTabSearch } from "./components/NewTabSearch";
 import { TerminalView } from "./components/TerminalView";
+import { DashboardView } from "./components/DashboardView";
 import "./App.css";
 
 const appWindow = getCurrentWindow();
@@ -156,7 +157,7 @@ function App() {
           }
 
           if (activeTabId === "home") {
-            return <h1 className="center-text">Home</h1>;
+            return <DashboardView />;
           }
 
           if (activeTabId === "file-transfer") {
