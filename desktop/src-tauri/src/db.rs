@@ -27,7 +27,35 @@ pub fn init_db(app_handle: &tauri::AppHandle) -> Result<DbState, Box<dyn std::er
     conn.pragma_update(None, "foreign_keys", "ON")
         .map_err(|e| format!("Failed to set foreign_keys=ON: {}", e))?;
 
-    println!("[db] Initialized SQLite connection at {:?}", db_path);
+    // Create tables for zero-knowledge vault (minimal schema without public_key or certificate)
+    conn.execute_batch(
+        r#"
+        CREATE TABLE IF NOT EXISTS keys (
+            id TEXT PRIMARY KEY,
+            label TEXT NOT NULL,
+            key_type TEXT NOT NULL,
+            private_key_encrypted BLOB NOT NULL,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS hosts (
+            id TEXT PRIMARY KEY,
+            label TEXT,
+            port INTEGER NOT NULL DEFAULT 22,
+            hostname_encrypted BLOB NOT NULL,
+            username_encrypted BLOB,
+            password_encrypted BLOB,
+            key_id TEXT,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            FOREIGN KEY(key_id) REFERENCES keys(id) ON DELETE SET NULL
+        );
+        "#,
+    )
+    .map_err(|e| format!("Failed to initialize database schema: {}", e))?;
+
+    println!("[db] Initialized SQLite tables at {:?}", db_path);
 
     Ok(DbState(Mutex::new(conn)))
 }

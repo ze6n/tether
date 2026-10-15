@@ -1,8 +1,19 @@
-import React from "react"
+import React, { useState } from "react"
 import { SidebarProvider, SidebarInset } from "ui"
 import { AppSidebar } from "./dashboard/AppSidebar"
+import { KeysView } from "./dashboard/KeysView"
+import type { DashboardSection } from "../types"
+
+const SECTION_TITLES: Record<DashboardSection, string> = {
+  hosts: "Hosts",
+  keys: "Keys",
+  "known-hosts": "Known Hosts",
+  logs: "Logs",
+}
 
 export function DashboardView() {
+  const [activeSection, setActiveSection] = useState<DashboardSection>("hosts")
+
   return (
     <SidebarProvider
       style={
@@ -12,11 +23,20 @@ export function DashboardView() {
       }
       className="w-full h-full min-h-0 overflow-hidden"
     >
-      <AppSidebar />
-      <SidebarInset className="flex flex-1 items-center justify-center h-full min-h-0 bg-background select-none">
-        <h1 className="text-xl font-semibold tracking-tight text-muted-foreground">
-          Hosts
-        </h1>
+      <AppSidebar
+        activeSection={activeSection}
+        onSelectSection={setActiveSection}
+      />
+      <SidebarInset className="flex flex-1 flex-col h-full min-h-0 bg-background select-none overflow-hidden">
+        {activeSection === "keys" ? (
+          <KeysView />
+        ) : (
+          <div className="flex flex-1 items-center justify-center h-full min-h-0">
+            <h1 className="text-xl font-semibold tracking-tight text-muted-foreground">
+              {SECTION_TITLES[activeSection]}
+            </h1>
+          </div>
+        )}
       </SidebarInset>
     </SidebarProvider>
   )

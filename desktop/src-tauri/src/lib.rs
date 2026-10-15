@@ -1,5 +1,7 @@
+pub mod crypto;
 pub mod db;
 pub mod pty;
+pub mod vault;
 
 #[cfg(target_os = "macos")]
 fn set_traffic_lights_hidden(window: &tauri::WebviewWindow, hidden: bool) {
@@ -311,6 +313,7 @@ fn setup_window_fullscreen_listeners(window: &tauri::WebviewWindow) {
 pub fn run() {
     tauri::Builder::default()
         .manage(pty::PtyManager::new())
+        .manage(vault::VaultState(crypto::VaultKeyManager::new()))
         .setup(|app| {
             use tauri::Manager;
 
@@ -404,7 +407,14 @@ pub fn run() {
             pty::spawn_pty,
             pty::write_pty,
             pty::resize_pty,
-            pty::close_pty
+            pty::close_pty,
+            vault::get_keys,
+            vault::get_key_private,
+            vault::save_key,
+            vault::delete_key,
+            vault::get_hosts,
+            vault::save_host,
+            vault::delete_host
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
