@@ -223,29 +223,44 @@ pub fn spawn_pty(
 
 #[tauri::command]
 pub fn write_pty(
-    state: tauri::State<PtyManager>,
+    pty_state: tauri::State<PtyManager>,
+    ssh_state: tauri::State<crate::ssh::SshSessionManager>,
     id: String,
     data: String,
 ) -> Result<(), String> {
-    state.write(&id, &data)
+    if ssh_state.contains(&id) {
+        ssh_state.write(&id, data.as_bytes())
+    } else {
+        pty_state.write(&id, &data)
+    }
 }
 
 #[tauri::command]
 pub fn resize_pty(
-    state: tauri::State<PtyManager>,
+    pty_state: tauri::State<PtyManager>,
+    ssh_state: tauri::State<crate::ssh::SshSessionManager>,
     id: String,
     cols: u16,
     rows: u16,
 ) -> Result<(), String> {
-    state.resize(&id, cols, rows)
+    if ssh_state.contains(&id) {
+        ssh_state.resize(&id, cols, rows)
+    } else {
+        pty_state.resize(&id, cols, rows)
+    }
 }
 
 #[tauri::command]
 pub fn close_pty(
-    state: tauri::State<PtyManager>,
+    pty_state: tauri::State<PtyManager>,
+    ssh_state: tauri::State<crate::ssh::SshSessionManager>,
     id: String,
 ) -> Result<(), String> {
-    state.close(&id)
+    if ssh_state.contains(&id) {
+        ssh_state.close(&id)
+    } else {
+        pty_state.close(&id)
+    }
 }
 
 #[cfg(test)]

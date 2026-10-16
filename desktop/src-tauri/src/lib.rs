@@ -1,6 +1,7 @@
 pub mod crypto;
 pub mod db;
 pub mod pty;
+pub mod ssh;
 pub mod vault;
 
 #[cfg(target_os = "macos")]
@@ -313,6 +314,7 @@ fn setup_window_fullscreen_listeners(window: &tauri::WebviewWindow) {
 pub fn run() {
     tauri::Builder::default()
         .manage(pty::PtyManager::new())
+        .manage(ssh::SshSessionManager::new())
         .manage(vault::VaultState(crypto::VaultKeyManager::new()))
         .setup(|app| {
             use tauri::Manager;
@@ -408,6 +410,7 @@ pub fn run() {
             pty::write_pty,
             pty::resize_pty,
             pty::close_pty,
+            ssh::spawn_ssh_session,
             vault::get_keys,
             vault::get_key_private,
             vault::save_key,
