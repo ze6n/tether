@@ -24,6 +24,7 @@ interface TitleBarProps {
   isFullscreen: boolean;
   onSelectTab: (id: string) => void;
   onCloseTab: (id: string, e: React.MouseEvent) => void;
+  onRenameTab?: (id: string, newTitle: string) => void;
   onNewTab: () => void;
 }
 
@@ -33,6 +34,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   isFullscreen,
   onSelectTab,
   onCloseTab,
+  onRenameTab,
   onNewTab,
 }) => {
   const headerRef = useRef<HTMLElement>(null);
@@ -117,7 +119,6 @@ export const TitleBar: React.FC<TitleBarProps> = ({
     }
   }, [activeTabId, tabs.length]);
 
-  // Track scroll overflow for subtle edge fade indicators
   // Track scroll overflow for subtle edge fade indicators
   const checkScroll = () => {
     const el = tabsScrollRef.current;
@@ -307,6 +308,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
                       targetWidth={isActive ? activeTabWidth : inactiveTabWidth}
                       onSelect={onSelectTab}
                       onClose={onCloseTab}
+                      onRename={onRenameTab}
                     />
                   );
                 })}
@@ -359,4 +361,3 @@ export const TitleBar: React.FC<TitleBarProps> = ({
     </header>
   );
 };
-

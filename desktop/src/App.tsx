@@ -105,6 +105,7 @@ function App() {
         isFullscreen={isFullscreen}
         onSelectTab={setActiveTabId}
         onCloseTab={handleCloseTab}
+        onRenameTab={handleTitleChange}
         onNewTab={handleNewTab}
       />
 
