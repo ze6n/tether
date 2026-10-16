@@ -1,6 +1,7 @@
 import React, { useState } from "react"
 import { SidebarProvider, SidebarInset } from "ui"
 import { AppSidebar } from "./dashboard/AppSidebar"
+import { HostsView } from "./dashboard/HostsView"
 import { KeysView } from "./dashboard/KeysView"
 import type { DashboardSection } from "../types"
 
@@ -28,7 +29,9 @@ export function DashboardView() {
         onSelectSection={setActiveSection}
       />
       <SidebarInset className="flex flex-1 flex-col h-full min-h-0 bg-background select-none overflow-hidden">
-        {activeSection === "keys" ? (
+        {activeSection === "hosts" ? (
+          <HostsView />
+        ) : activeSection === "keys" ? (
           <KeysView />
         ) : (
           <div className="flex flex-1 items-center justify-center h-full min-h-0">
