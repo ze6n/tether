@@ -20,6 +20,7 @@ import type { StoredHost, HostFormData } from "../../types"
 
 interface HostsViewProps {
   onAddHost?: () => void
+  onConnectHost?: (host: StoredHost) => void
 }
 
 const DRAFT_STORAGE_KEY = "ssh_client_add_host_draft"
@@ -104,7 +105,7 @@ export async function loadSavedHosts(): Promise<StoredHost[]> {
   }
 }
 
-export function HostsView({ onAddHost }: HostsViewProps) {
+export function HostsView({ onAddHost, onConnectHost }: HostsViewProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [editingHostId, setEditingHostId] = useState<string | null>(null)
   const [formData, setFormData] = useState<HostFormData>(loadDraft)
@@ -251,7 +252,9 @@ export function HostsView({ onAddHost }: HostsViewProps) {
               return (
                 <div
                   key={host.id}
-                  className="w-[280px] max-w-full group relative flex items-center justify-between p-3 rounded-2xl border border-border/60 bg-card/40 hover:bg-muted/10 hover:border-border transition-all"
+                  onClick={() => onConnectHost?.(host)}
+                  className="w-[280px] max-w-full group relative flex items-center justify-between p-3 rounded-2xl border border-border/60 bg-card/40 hover:bg-muted/15 hover:border-foreground/20 transition-all cursor-pointer select-none"
+                  title={`Click to connect to ${displayTitle}`}
                 >
                   {/* Left: Blue Squircle Server Icon + Title & Subtitle */}
                   <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -273,7 +276,10 @@ export function HostsView({ onAddHost }: HostsViewProps) {
                     <Button
                       variant="ghost"
                       size="icon-xs"
-                      onClick={() => handleEditHost(host)}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        handleEditHost(host)
+                      }}
                       className="text-muted-foreground hover:text-foreground cursor-pointer"
                       title="Edit host"
                     >
@@ -283,7 +289,10 @@ export function HostsView({ onAddHost }: HostsViewProps) {
                     <Button
                       variant="ghost"
                       size="icon-xs"
-                      onClick={() => handleDeleteHost(host.id)}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        handleDeleteHost(host.id)
+                      }}
                       className="text-muted-foreground hover:text-destructive cursor-pointer"
                       title="Delete host"
                     >
@@ -309,42 +318,44 @@ export function HostsView({ onAddHost }: HostsViewProps) {
           }
         }}
       >
-        <SheetContent className="w-[380px] sm:max-w-[400px] overflow-hidden p-0 flex flex-col">
-          {/* Tick mark button next to close button (visible only when required fields are satisfied) */}
-          {canSave && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={handleSaveAndClose}
-              className="absolute top-4 right-11 text-muted-foreground hover:text-foreground cursor-pointer z-10 transition-opacity"
-              title="Save host"
-            >
-              <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} className="size-3.5" />
-              <span className="sr-only">Save host</span>
-            </Button>
-          )}
-
-          <SheetHeader className="px-5 pt-5 pb-1 shrink-0">
-            <SheetTitle>{editingHostId ? "Edit Host" : "New Host"}</SheetTitle>
+        <SheetContent
+          side="right"
+          className="top-12 h-[calc(100vh-3rem)] w-full sm:max-w-md border-l border-border/60 bg-background/95 backdrop-blur-xl p-0 shadow-2xl flex flex-col"
+        >
+          <SheetHeader className="px-6 py-4 border-b border-border/40">
+            <SheetTitle className="text-base font-semibold tracking-tight text-foreground font-heading">
+              {editingHostId ? "Edit Host" : "Add Host"}
+            </SheetTitle>
           </SheetHeader>
 
-          <div className="overflow-y-auto flex-1 no-scrollbar pb-4">
+          <div className="flex-1 overflow-y-auto px-6 py-4">
             <AddHostForm
               formData={formData}
               onChange={handleFormChange}
-              isEditing={Boolean(editingHostId)}
             />
+          </div>
 
-            {/* Bottom Save Host Button */}
-            <div className="px-4 pt-1">
-              <Button
-                onClick={handleSaveAndClose}
-                disabled={!canSave}
-                className="w-full bg-[#188dfa] hover:bg-[#188dfa]/90 active:bg-[#188dfa]/80 text-white font-medium rounded-lg h-9 text-xs shadow-sm transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {editingHostId ? "Save Changes" : "Save Host"}
-              </Button>
-            </div>
+          <div className="p-4 border-t border-border/40 bg-muted/10 flex items-center justify-end gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setIsOpen(false)
+                setEditingHostId(null)
+                setFormData(DEFAULT_HOST_FORM_DATA)
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              disabled={!canSave}
+              onClick={handleSaveAndClose}
+              className="gap-1.5"
+            >
+              <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} className="size-3.5" />
+              <span>{editingHostId ? "Update Host" : "Save Host"}</span>
+            </Button>
           </div>
         </SheetContent>
       </Sheet>

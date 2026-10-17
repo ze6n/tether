@@ -3,7 +3,7 @@ import { SidebarProvider, SidebarInset } from "ui"
 import { AppSidebar } from "./dashboard/AppSidebar"
 import { HostsView } from "./dashboard/HostsView"
 import { KeysView } from "./dashboard/KeysView"
-import type { DashboardSection } from "../types"
+import type { DashboardSection, StoredHost } from "../types"
 
 const SECTION_TITLES: Record<DashboardSection, string> = {
   hosts: "Hosts",
@@ -12,7 +12,11 @@ const SECTION_TITLES: Record<DashboardSection, string> = {
   logs: "Logs",
 }
 
-export function DashboardView() {
+interface DashboardViewProps {
+  onConnectHost?: (host: StoredHost) => void
+}
+
+export function DashboardView({ onConnectHost }: DashboardViewProps) {
   const [activeSection, setActiveSection] = useState<DashboardSection>("hosts")
 
   return (
@@ -30,7 +34,7 @@ export function DashboardView() {
       />
       <SidebarInset className="flex flex-1 flex-col h-full min-h-0 bg-background select-none overflow-hidden">
         {activeSection === "hosts" ? (
-          <HostsView />
+          <HostsView onConnectHost={onConnectHost} />
         ) : activeSection === "keys" ? (
           <KeysView />
         ) : (

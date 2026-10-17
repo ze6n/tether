@@ -4,6 +4,7 @@ export interface Tab {
   id: string;
   title: string;
   type?: TabType;
+  hostId?: string;
 }
 
 export type DashboardSection = "hosts" | "keys" | "known-hosts" | "logs";

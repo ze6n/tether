@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Tab } from "./types";
+import { Tab, StoredHost } from "./types";
 import { TitleBar } from "./components/TitleBar";
 import { NewTabSearch } from "./components/NewTabSearch";
 import { TerminalView } from "./components/TerminalView";
@@ -37,6 +37,18 @@ function App() {
       id: newId,
       title: "New Tab",
       type: "new-tab",
+    };
+    setTabs((prev) => [...prev, newTab]);
+    setActiveTabId(newId);
+  };
+
+  const handleConnectHost = (host: StoredHost) => {
+    const newId = `tab-${Date.now()}`;
+    const newTab: Tab = {
+      id: newId,
+      title: host.label || host.ip,
+      type: "terminal",
+      hostId: host.id,
     };
     setTabs((prev) => [...prev, newTab]);
     setActiveTabId(newId);
@@ -121,6 +133,7 @@ function App() {
             >
               <TerminalView
                 tabId={t.id}
+                hostId={t.hostId}
                 isActive={activeTabId === t.id}
                 onExit={() => closeTabById(t.id)}
                 onTitleChange={(title) => handleTitleChange(t.id, title)}
@@ -152,20 +165,34 @@ function App() {
                       )
                     );
                   }}
+                  onSelectHost={(host) => {
+                    setTabs((prev) =>
+                      prev.map((t) =>
+                        t.id === activeTabId
+                          ? {
+                              ...t,
+                              title: host.label || host.ip,
+                              type: "terminal",
+                              hostId: host.id,
+                            }
+                          : t
+                      )
+                    );
+                  }}
                 />
               </div>
             );
           }
 
           if (activeTabId === "home") {
-            return <DashboardView />;
+            return <DashboardView onConnectHost={handleConnectHost} />;
           }
 
           if (activeTabId === "file-transfer") {
             return <h1 className="center-text">File Transfer</h1>;
           }
 
-          return <h1 className="center-text">{currentTab?.title || "SSH Client"}</h1>;
+          return null;
         })()}
       </main>
     </div>

@@ -6,6 +6,7 @@ import { listen } from "@tauri-apps/api/event";
 
 interface TerminalViewProps {
   tabId: string;
+  hostId?: string;
   isActive: boolean;
   onExit?: () => void;
   onTitleChange?: (title: string) => void;
@@ -13,6 +14,7 @@ interface TerminalViewProps {
 
 export const TerminalView: React.FC<TerminalViewProps> = ({
   tabId,
+  hostId,
   isActive,
   onExit,
   onTitleChange,
@@ -105,12 +107,12 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
       }
     });
 
-    // Send user keystrokes to Rust PTY
+    // Send user keystrokes to Rust PTY or SSH
     const dataDisposable = terminal.onData((data) => {
       invoke("write_pty", { id: tabId, data }).catch(console.error);
     });
 
-    // Measure initial layout and spawn PTY process
+    // Measure initial layout and spawn PTY or SSH process
     try {
       fitAddon.fit();
     } catch (_) {}
@@ -118,13 +120,26 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
     const initialCols = Math.max(20, terminal.cols || 80);
     const initialRows = Math.max(5, terminal.rows || 24);
 
-    invoke("spawn_pty", {
-      id: tabId,
-      cols: initialCols,
-      rows: initialRows,
-    }).catch((err) => console.error("Failed to spawn PTY:", err));
+    if (hostId) {
+      terminal.writeln("\x1b[90mConnecting to remote host via SSH...\x1b[0m");
+      invoke("spawn_ssh_session", {
+        id: tabId,
+        hostId,
+        cols: initialCols,
+        rows: initialRows,
+      }).catch((err) => {
+        console.error("Failed to spawn SSH session:", err);
+        terminal.writeln(`\r\n\x1b[31m[SSH Connection Error]\x1b[0m ${err}`);
+      });
+    } else {
+      invoke("spawn_pty", {
+        id: tabId,
+        cols: initialCols,
+        rows: initialRows,
+      }).catch((err) => console.error("Failed to spawn PTY:", err));
+    }
 
-    // Listen to streaming PTY output
+    // Listen to streaming output
     listen<string>(`pty-output-${tabId}`, (event) => {
       if (!isDisposed) {
         terminal.write(event.payload);
@@ -139,7 +154,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
 
     const mountTime = Date.now();
 
-    // Listen to PTY exit (e.g. exit command or Ctrl+D)
+    // Listen to process exit (e.g. exit command or Ctrl+D)
     listen(`pty-exit-${tabId}`, () => {
       // Guard: Ignore premature exit events fired within 1s of mounting
       if (Date.now() - mountTime < 1000) {
@@ -158,62 +173,49 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
       }
     });
 
-    // Resize observer to dynamically update PTY dimensions
+    // Handle container resize
     const resizeObserver = new ResizeObserver(() => {
-      if (!containerRef.current || containerRef.current.clientWidth === 0 || isDisposed) return;
-      try {
-        fitAddon.fit();
-        if (terminal.cols > 0 && terminal.rows > 0) {
-          invoke("resize_pty", {
-            id: tabId,
-            cols: terminal.cols,
-            rows: terminal.rows,
-          }).catch(console.error);
-        }
-      } catch (_) {}
+      if (containerRef.current && containerRef.current.clientWidth > 0 && containerRef.current.clientHeight > 0) {
+        try {
+          fitAddon.fit();
+          const cols = Math.max(20, terminal.cols || 80);
+          const rows = Math.max(5, terminal.rows || 24);
+          invoke("resize_pty", { id: tabId, cols, rows }).catch(console.error);
+        } catch (_) {}
+      }
     });
 
     resizeObserver.observe(containerRef.current);
 
-    // Initial focus
-    terminal.focus();
-
     return () => {
       isDisposed = true;
-      resizeObserver.disconnect();
       dataDisposable.dispose();
+      resizeObserver.disconnect();
       if (unlistenOutput) unlistenOutput();
       if (unlistenExit) unlistenExit();
       terminal.dispose();
       terminalRef.current = null;
       fitAddonRef.current = null;
     };
-  }, [tabId]);
+  }, [tabId, hostId, onExit, onTitleChange]);
 
-  // When tab becomes active, trigger fit and focus
+  // When tab becomes active, re-fit terminal and refocus
   useEffect(() => {
-    if (isActive && terminalRef.current && fitAddonRef.current && containerRef.current) {
+    if (isActive && terminalRef.current && fitAddonRef.current) {
       const timer = setTimeout(() => {
         try {
           fitAddonRef.current?.fit();
-          if (terminalRef.current && terminalRef.current.cols > 0 && terminalRef.current.rows > 0) {
-            invoke("resize_pty", {
-              id: tabId,
-              cols: terminalRef.current.cols,
-              rows: terminalRef.current.rows,
-            }).catch(console.error);
-          }
+          terminalRef.current?.focus();
         } catch (_) {}
-        terminalRef.current?.focus();
-      }, 30);
+      }, 50);
       return () => clearTimeout(timer);
     }
-  }, [isActive, tabId]);
+  }, [isActive]);
 
   return (
     <div
       ref={containerRef}
-      className="w-full h-full p-2 bg-[#0c0a09] overflow-hidden"
+      className="terminal-container w-full h-full p-2 bg-[#0c0a09] overflow-hidden"
     />
   );
 };
