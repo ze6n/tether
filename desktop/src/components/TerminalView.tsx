@@ -30,9 +30,11 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
   onTitleChangeRef.current = onTitleChange;
 
   useEffect(() => {
-    if (!containerRef.current) return;
+    const container = containerRef.current;
+    if (!container) return;
 
     let isDisposed = false;
+    let isPasting = false;
     let unlistenOutput: (() => void) | null = null;
     let unlistenExit: (() => void) | null = null;
 
@@ -74,37 +76,86 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
 
     const fitAddon = new FitAddon();
     terminal.loadAddon(fitAddon);
-    terminal.open(containerRef.current);
+    terminal.open(container);
 
     terminalRef.current = terminal;
     fitAddonRef.current = fitAddon;
 
-    // Handle macOS copy / paste shortcuts cleanly
-    terminal.attachCustomKeyEventHandler((e) => {
-      // Cmd+C to copy when there is selection
-      if (
-        (e.metaKey || e.ctrlKey) &&
-        (e.key.toLowerCase() === "c" || e.code === "KeyC") &&
-        terminal.hasSelection()
-      ) {
-        navigator.clipboard.writeText(terminal.getSelection());
-        return false;
-      }
-      // Cmd+V to paste
-      if (
-        (e.metaKey || e.ctrlKey) &&
-        (e.key.toLowerCase() === "v" || e.code === "KeyV") &&
-        e.type === "keydown"
-      ) {
-        navigator.clipboard.readText().then((text) => {
+    const isMac = typeof navigator !== "undefined" && navigator.userAgent.includes("Mac");
+
+    const doPaste = () => {
+      if (isPasting) return;
+      isPasting = true;
+      invoke<string>("read_clipboard")
+        .then((text) => {
           if (text) {
-            invoke("write_pty", { id: tabId, data: text }).catch(console.error);
+            // terminal.paste() formats bracketed paste sequences and converts newlines correctly
+            terminal.paste(text);
           }
+        })
+        .catch((err) => console.error("Failed to read clipboard:", err))
+        .finally(() => {
+          // Debounce briefly to prevent key repeats from queueing overlapping paste calls
+          setTimeout(() => {
+            isPasting = false;
+          }, 100);
         });
+    };
+
+    // Handle cross-platform copy / paste shortcuts cleanly without triggering WebKit popups
+    terminal.attachCustomKeyEventHandler((e) => {
+      const isModifier = isMac ? e.metaKey : e.ctrlKey;
+
+      // Copy shortcut (Cmd+C on macOS, Ctrl+C / Ctrl+Shift+C on Windows/Linux)
+      if (
+        (isModifier || (!isMac && e.ctrlKey && e.shiftKey)) &&
+        (e.key.toLowerCase() === "c" || e.code === "KeyC") &&
+        !e.altKey
+      ) {
+        if (terminal.hasSelection()) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.type === "keydown") {
+            const selection = terminal.getSelection();
+            invoke("write_clipboard", { text: selection }).catch((err) =>
+              console.error("Failed to write to clipboard:", err)
+            );
+          }
+          return false;
+        }
+        // Cmd+C with no selection on macOS should do nothing
+        if (isMac && e.metaKey) {
+          e.preventDefault();
+          return false;
+        }
+        // Ctrl+C with no selection (or on macOS where Ctrl+C is pressed) sends SIGINT (\x03)
+        return true;
+      }
+
+      // Paste shortcut (Cmd+V on macOS, Ctrl+V / Ctrl+Shift+V on Windows/Linux)
+      if (
+        (isModifier || (!isMac && e.ctrlKey && e.shiftKey)) &&
+        (e.key.toLowerCase() === "v" || e.code === "KeyV") &&
+        !e.altKey
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.type === "keydown") {
+          doPaste();
+        }
         return false;
       }
+
       return true;
     });
+
+    // Capture and prevent native DOM paste events from triggering xterm's internal listener or double paste
+    const handleNativePaste = (e: ClipboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      doPaste();
+    };
+    container.addEventListener("paste", handleNativePaste, true);
 
     // Update tab title when terminal reports OSC title updates
     terminal.onTitleChange((title) => {
@@ -187,7 +238,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
 
     // Handle container resize
     const resizeObserver = new ResizeObserver(() => {
-      if (containerRef.current && containerRef.current.clientWidth > 0 && containerRef.current.clientHeight > 0) {
+      if (container.clientWidth > 0 && container.clientHeight > 0) {
         try {
           fitAddon.fit();
           const cols = Math.max(20, terminal.cols || 80);
@@ -197,12 +248,13 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
       }
     });
 
-    resizeObserver.observe(containerRef.current);
+    resizeObserver.observe(container);
 
     return () => {
       isDisposed = true;
       dataDisposable.dispose();
       resizeObserver.disconnect();
+      container.removeEventListener("paste", handleNativePaste, true);
       if (unlistenOutput) unlistenOutput();
       if (unlistenExit) unlistenExit();
       terminal.dispose();
