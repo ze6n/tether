@@ -1,0 +1,203 @@
+name: Release
+run-name: ${{ github.ref_name }} - ${{ github.event.head_commit.message }}
+
+on:
+  push:
+    tags:
+      - 'v*'
+      - '*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  create-release:
+    name: Create GitHub Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Generate release notes from git history
+        run: |
+          CURRENT_TAG="${GITHUB_REF_NAME}"
+          PREV_TAG=""
+
+          # Find the closest previous tag ancestor in git history
+          if git rev-parse "${CURRENT_TAG}^" >/dev/null 2>&1; then
+            PREV_TAG=$(git describe --tags --abbrev=0 "${CURRENT_TAG}^" 2>/dev/null || true)
+          fi
+
+          {
+            echo "## What's Changed"
+            echo ""
+            if [ -n "$PREV_TAG" ]; then
+              echo "Changes since **${PREV_TAG}**:"
+              echo ""
+              COMMITS=$(git log "${PREV_TAG}..${CURRENT_TAG}" --no-merges --pretty=format:"* %s (%h)")
+              if [ -z "$COMMITS" ]; then
+                echo "* No code commits between ${PREV_TAG} and ${CURRENT_TAG}."
+              else
+                echo "$COMMITS"
+              fi
+            else
+              echo "Initial release commits up to **${CURRENT_TAG}**:"
+              echo ""
+              git log "${CURRENT_TAG}" --no-merges --pretty=format:"* %s (%h)"
+            fi
+            echo ""
+          } > RELEASE_NOTES.md
+
+      - name: Create or update release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            echo "Release ${GITHUB_REF_NAME} already exists. Updating release notes..."
+            gh release edit "${GITHUB_REF_NAME}" --title "${GITHUB_REF_NAME}" --notes-file RELEASE_NOTES.md
+          else
+            gh release create "${GITHUB_REF_NAME}" \
+              --title "${GITHUB_REF_NAME}" \
+              --notes-file RELEASE_NOTES.md
+          fi
+
+  upload-binaries:
+    name: Build & Upload (${{ matrix.platform }})
+    needs: create-release
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # macOS ARM64 (Apple Silicon)
+          - os: macos-latest
+            platform: macos-arm64
+            target: aarch64-apple-darwin
+            bin_name: tether
+
+          # macOS Intel (x86_64)
+          - os: macos-latest
+            platform: macos-intel
+            target: x86_64-apple-darwin
+            bin_name: tether
+
+          # Windows AMD64 (x86_64)
+          - os: windows-latest
+            platform: windows-amd64
+            target: x86_64-pc-windows-msvc
+            bin_name: tether.exe
+
+          # Linux AMD64 (x86_64)
+          - os: ubuntu-22.04
+            platform: linux-amd64
+            target: x86_64-unknown-linux-gnu
+            bin_name: tether
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Rust Cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './desktop/src-tauri -> target'
+
+      - name: Install Linux dependencies (Ubuntu only)
+        if: matrix.os == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libasound2-dev \
+            libssl-dev
+
+      - name: Install frontend dependencies
+        shell: bash
+        run: bun install --frozen-lockfile
+
+      - name: Build frontend
+        shell: bash
+        run: bun run --cwd desktop build
+
+      - name: Build Tauri release and bundles
+        shell: bash
+        run: |
+          bun run --cwd desktop tauri build --target ${{ matrix.target }} --ci
+
+      - name: Stage release assets
+        shell: bash
+        run: |
+          mkdir -p dist
+          TAG="${GITHUB_REF_NAME}"
+
+          # 1. Search for generated bundles (DMG, AppImage, deb, MSI, NSIS exe)
+          PYTHON_CMD="python3"
+          if ! command -v python3 >/dev/null 2>&1; then
+            PYTHON_CMD="python"
+          fi
+
+          $PYTHON_CMD -c "
+          import os, shutil
+
+          target = '${{ matrix.target }}'
+          bundle_dir = f'target/{target}/release/bundle'
+          if not os.path.exists(bundle_dir):
+              bundle_dir = 'target/release/bundle'
+
+          exts = ('.dmg', '.app.tar.gz', '.msi', '.exe', '.deb', '.AppImage', '.tar.gz', '.zip')
+          if os.path.exists(bundle_dir):
+              for root, _, files in os.walk(bundle_dir):
+                  for f in files:
+                      if any(f.endswith(ext) for ext in exts):
+                          src = os.path.join(root, f)
+                          shutil.copy2(src, 'dist/')
+                          print(f'Staged bundle: {f}')
+          "
+
+          # 2. Stage standalone executable binary
+          BIN_PATH="target/${{ matrix.target }}/release/${{ matrix.bin_name }}"
+          if [ ! -f "$BIN_PATH" ]; then
+            BIN_PATH="target/release/${{ matrix.bin_name }}"
+          fi
+
+          if [ -f "$BIN_PATH" ]; then
+            EXT=""
+            if [[ "${{ matrix.bin_name }}" == *.exe ]]; then
+              EXT=".exe"
+            fi
+            STANDALONE_NAME="ssh-client-${TAG}-${{ matrix.platform }}${EXT}"
+            cp "$BIN_PATH" "dist/${STANDALONE_NAME}"
+            chmod +x "dist/${STANDALONE_NAME}" 2>/dev/null || true
+            echo "Staged standalone binary: ${STANDALONE_NAME}"
+          fi
+
+          echo "Staged assets ready for upload:"
+          ls -la dist/
+
+      - name: Upload assets to GitHub Release
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ls dist/* 1> /dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" dist/* --clobber
+          else
+            echo "No assets found in dist/ to upload"
+            exit 1
+          fi

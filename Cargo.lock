@@ -5811,33 +5811,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tauri-app"
-version = "0.1.0"
-dependencies = [
- "arboard",
- "async-trait",
- "block2",
- "chacha20poly1305",
- "hex",
- "keyring",
- "objc2",
- "objc2-foundation",
- "portable-pty",
- "rand 0.8.8",
- "rusqlite",
- "russh",
- "serde",
- "serde_json",
- "ssh-key 0.6.7",
- "tauri",
- "tauri-build",
- "tauri-plugin-opener",
- "tokio",
- "window-vibrancy 0.6.0",
- "zeroize",
-]
-
-[[package]]
 name = "tauri-build"
 version = "2.7.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6059,6 +6032,33 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5fed54709c5b3a53d09bb1c113ea4f5ceafd1e772ddcb0030a82e1d56c087b08"
 dependencies = [
  "new_debug_unreachable",
+]
+
+[[package]]
+name = "tether"
+version = "1.0.0"
+dependencies = [
+ "arboard",
+ "async-trait",
+ "block2",
+ "chacha20poly1305",
+ "hex",
+ "keyring",
+ "objc2",
+ "objc2-foundation",
+ "portable-pty",
+ "rand 0.8.8",
+ "rusqlite",
+ "russh",
+ "serde",
+ "serde_json",
+ "ssh-key 0.6.7",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-opener",
+ "tokio",
+ "window-vibrancy 0.6.0",
+ "zeroize",
 ]
 
 [[package]]

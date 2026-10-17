@@ -6,7 +6,7 @@ use rand::{rngs::OsRng, RngCore};
 use std::sync::Mutex;
 use zeroize::Zeroizing;
 
-const SERVICE_NAME: &str = "com.sshclient.app";
+const SERVICE_NAME: &str = "com.tether.app";
 const ACCOUNT_NAME: &str = "master_vault_key";
 
 pub struct VaultKeyManager {

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "tauri-app",
-  "version": "0.1.0",
-  "identifier": "com.sshclient.app",
+  "productName": "tether",
+  "version": "1.0.0",
+  "identifier": "com.tether.app",
   "build": {
     "beforeDevCommand": "bun run dev",
     "devUrl": "http://localhost:1420",
@@ -14,7 +14,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "SSH Client",
+        "title": "Tether",
         "width": 960,
         "height": 640,
         "minWidth": 810,
