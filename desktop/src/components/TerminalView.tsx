@@ -23,6 +23,12 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
   const terminalRef = useRef<Terminal | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
 
+  const onExitRef = useRef(onExit);
+  onExitRef.current = onExit;
+
+  const onTitleChangeRef = useRef(onTitleChange);
+  onTitleChangeRef.current = onTitleChange;
+
   useEffect(() => {
     if (!containerRef.current) return;
 
@@ -103,7 +109,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
     // Update tab title when terminal reports OSC title updates
     terminal.onTitleChange((title) => {
       if (title && title.trim().length > 0) {
-        onTitleChange?.(title.trim());
+        onTitleChangeRef.current?.(title.trim());
       }
     });
 
@@ -112,7 +118,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
       invoke("write_pty", { id: tabId, data }).catch(console.error);
     });
 
-    // Measure initial layout and spawn PTY or SSH process
+    // Measure initial layout
     try {
       fitAddon.fit();
     } catch (_) {}
@@ -120,58 +126,64 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
     const initialCols = Math.max(20, terminal.cols || 80);
     const initialRows = Math.max(5, terminal.rows || 24);
 
-    if (hostId) {
-      terminal.writeln("\x1b[90mConnecting to remote host via SSH...\x1b[0m");
-      invoke("spawn_ssh_session", {
-        id: tabId,
-        hostId,
-        cols: initialCols,
-        rows: initialRows,
-      }).catch((err) => {
-        console.error("Failed to spawn SSH session:", err);
-        terminal.writeln(`\r\n\x1b[31m[SSH Connection Error]\x1b[0m ${err}`);
-      });
-    } else {
-      invoke("spawn_pty", {
-        id: tabId,
-        cols: initialCols,
-        rows: initialRows,
-      }).catch((err) => console.error("Failed to spawn PTY:", err));
-    }
+    // Initialize session with output listeners attached FIRST to avoid dropping output
+    const initSession = async () => {
+      try {
+        // 1. Listen to streaming output
+        unlistenOutput = await listen<string>(`pty-output-${tabId}`, (event) => {
+          if (!isDisposed) {
+            terminal.write(event.payload);
+          }
+        });
 
-    // Listen to streaming output
-    listen<string>(`pty-output-${tabId}`, (event) => {
-      if (!isDisposed) {
-        terminal.write(event.payload);
-      }
-    }).then((unlisten) => {
-      if (isDisposed) {
-        unlisten();
-      } else {
-        unlistenOutput = unlisten;
-      }
-    });
+        if (isDisposed) return;
 
-    const mountTime = Date.now();
+        const mountTime = Date.now();
 
-    // Listen to process exit (e.g. exit command or Ctrl+D)
-    listen(`pty-exit-${tabId}`, () => {
-      // Guard: Ignore premature exit events fired within 1s of mounting
-      if (Date.now() - mountTime < 1000) {
-        console.warn(`[TerminalView] Premature/stale pty-exit ignored for ${tabId}`);
-        return;
+        // 2. Listen to process exit (e.g. exit command or Ctrl+D)
+        unlistenExit = await listen(`pty-exit-${tabId}`, () => {
+          // Guard: Ignore premature exit events fired within 1s of mounting
+          if (Date.now() - mountTime < 1000) {
+            console.warn(`[TerminalView] Premature/stale pty-exit ignored for ${tabId}`);
+            return;
+          }
+          console.log(`[TerminalView] pty-exit received for ${tabId}, closing tab`);
+          if (!isDisposed) {
+            onExitRef.current?.();
+          }
+        });
+
+        if (isDisposed) return;
+
+        // 3. Spawn process
+        if (hostId) {
+          invoke("spawn_ssh_session", {
+            id: tabId,
+            hostId,
+            cols: initialCols,
+            rows: initialRows,
+          }).catch((err) => {
+            console.error("Failed to spawn SSH session:", err);
+            terminal.writeln(`\r\n\x1b[31m[SSH Connection Error]\x1b[0m ${err}`);
+          });
+        } else {
+          invoke("spawn_pty", {
+            id: tabId,
+            cols: initialCols,
+            rows: initialRows,
+          }).catch((err) => {
+            console.error("Failed to spawn PTY:", err);
+            terminal.writeln(`\r\n\x1b[31m[PTY Spawn Error]\x1b[0m ${err}`);
+          });
+        }
+      } catch (err: any) {
+        if (!isDisposed) {
+          terminal.writeln(`\r\n\x1b[31m[Session Init Error]\x1b[0m ${err?.message || err}`);
+        }
       }
-      console.log(`[TerminalView] pty-exit received for ${tabId}, notifying onExit`);
-      if (!isDisposed) {
-        onExit?.();
-      }
-    }).then((unlisten) => {
-      if (isDisposed) {
-        unlisten();
-      } else {
-        unlistenExit = unlisten;
-      }
-    });
+    };
+
+    initSession();
 
     // Handle container resize
     const resizeObserver = new ResizeObserver(() => {
@@ -197,7 +209,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
       terminalRef.current = null;
       fitAddonRef.current = null;
     };
-  }, [tabId, hostId, onExit, onTitleChange]);
+  }, [tabId, hostId]);
 
   // When tab becomes active, re-fit terminal and refocus
   useEffect(() => {

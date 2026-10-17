@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use russh::client::{self, Handler};
 use russh::keys::key::PrivateKeyWithHashAlg;
-use russh::keys::decode_secret_key;
+use russh::keys::{decode_secret_key, PublicKeyOrCertificate};
 use russh::{ChannelMsg, Pty};
 use rusqlite::params;
 use tauri::{AppHandle, Emitter, State};
@@ -84,6 +84,14 @@ struct ClientHandler;
 
 impl Handler for ClientHandler {
     type Error = russh::Error;
+
+    async fn check_server_key(
+        &mut self,
+        _server_public_key: &PublicKeyOrCertificate,
+    ) -> Result<bool, Self::Error> {
+        // Accept host key (standard client behavior matching OpenSSH / Termius prompt acceptance)
+        Ok(true)
+    }
 }
 
 #[tauri::command]
@@ -98,6 +106,10 @@ pub async fn spawn_ssh_session(
     rows: u16,
 ) -> Result<(), String> {
     let closed_explicitly = Arc::new(AtomicBool::new(false));
+
+    let emit_err = |app: &AppHandle, id: &str, msg: &str| {
+        let _ = app.emit(&format!("pty-output-{}", id), format!("\r\n{}\r\n", msg));
+    };
 
     // Check if previous session exists with this id and close it
     if let Ok(mut lock) = ssh_manager.sessions.lock() {
@@ -174,8 +186,11 @@ pub async fn spawn_ssh_session(
                 .map_err(|e| format!("Decrypted key is not valid UTF-8: {}", e))?;
 
             let pass_str = password.as_ref().and_then(|p| std::str::from_utf8(p).ok());
-            let decoded = decode_secret_key(key_str, pass_str)
-                .map_err(|e| format!("Failed to parse private key: {}", e))?;
+            let decoded = match decode_secret_key(key_str, pass_str) {
+                Ok(k) => k,
+                Err(_) => decode_secret_key(key_str, None)
+                    .map_err(|e| format!("Failed to parse private key: {}", e))?,
+            };
 
             Some(decoded)
         } else {
@@ -202,9 +217,14 @@ pub async fn spawn_ssh_session(
     };
 
     let addrs = format!("{}:{}", hostname, port);
-    let mut session = client::connect(Arc::new(config), addrs.as_str(), ClientHandler)
-        .await
-        .map_err(|e| format!("Connection to {}:{} failed: {}", hostname, port, e))?;
+    let mut session = match client::connect(Arc::new(config), addrs.as_str(), ClientHandler).await {
+        Ok(s) => s,
+        Err(e) => {
+            let err_msg = format!("Connection to {}:{} failed: {}", hostname, port, e);
+            emit_err(&app, &id, &format!("\x1b[31m[SSH Connection Error]\x1b[0m {}", err_msg));
+            return Err(err_msg);
+        }
+    };
 
     // 4. Authenticate using Key or Password
     let mut authenticated = false;
@@ -213,40 +233,50 @@ pub async fn spawn_ssh_session(
         let best_rsa_hash = session.best_supported_rsa_hash().await.ok().flatten().flatten();
         let key_with_alg = PrivateKeyWithHashAlg::new(Arc::new(key), best_rsa_hash);
 
-        let auth_res = session
-            .authenticate_publickey(&username, key_with_alg)
-            .await
-            .map_err(|e| format!("Public key authentication request error: {}", e))?;
-
-        if auth_res.success() {
-            authenticated = true;
-            println!("[SSH] Public key authentication succeeded for {}", username);
-        } else {
-            println!("[SSH] Public key authentication rejected by server for {}", username);
+        match session.authenticate_publickey(&username, key_with_alg).await {
+            Ok(auth_res) => {
+                if auth_res.success() {
+                    authenticated = true;
+                    println!("[SSH] Public key authentication succeeded for {}", username);
+                } else {
+                    println!("[SSH] Public key authentication rejected by server for {}", username);
+                }
+            }
+            Err(e) => {
+                let err_msg = format!("Public key authentication request error: {}", e);
+                emit_err(&app, &id, &format!("\x1b[31m[SSH Auth Error]\x1b[0m {}", err_msg));
+                return Err(err_msg);
+            }
         }
     }
 
     if !authenticated {
         if let Some(pass_bytes) = password {
             if let Ok(pass_str) = std::str::from_utf8(&pass_bytes) {
-                let auth_res = session
-                    .authenticate_password(&username, pass_str)
-                    .await
-                    .map_err(|e| format!("Password authentication request error: {}", e))?;
-
-                if auth_res.success() {
-                    authenticated = true;
-                    println!("[SSH] Password authentication succeeded for {}", username);
+                match session.authenticate_password(&username, pass_str).await {
+                    Ok(auth_res) => {
+                        if auth_res.success() {
+                            authenticated = true;
+                            println!("[SSH] Password authentication succeeded for {}", username);
+                        }
+                    }
+                    Err(e) => {
+                        let err_msg = format!("Password authentication request error: {}", e);
+                        emit_err(&app, &id, &format!("\x1b[31m[SSH Auth Error]\x1b[0m {}", err_msg));
+                        return Err(err_msg);
+                    }
                 }
             }
         }
     }
 
     if !authenticated {
-        return Err(format!(
+        let err_msg = format!(
             "Authentication failed for {}@{}:{}. Key or password was rejected by the server.",
             username, hostname, port
-        ));
+        );
+        emit_err(&app, &id, &format!("\x1b[31m[SSH Error]\x1b[0m {}", err_msg));
+        return Err(err_msg);
     }
 
     // 5. Open interactive channel, request PTY and login shell

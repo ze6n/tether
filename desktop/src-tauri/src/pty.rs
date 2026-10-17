@@ -76,6 +76,12 @@ impl PtyManager {
             cmd.arg("-l");
         }
 
+        let current_path = std::env::var("PATH").unwrap_or_else(|_| {
+            "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin".to_string()
+        });
+        cmd.env("PATH", current_path);
+        cmd.env("HOME", &home);
+        cmd.env("SHELL", &shell);
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
         if std::env::var("LANG").is_err() {
