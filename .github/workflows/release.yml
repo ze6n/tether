@@ -54,6 +54,7 @@ jobs:
       - name: Create or update release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
             echo "Release ${GITHUB_REF_NAME} already exists. Updating release notes..."
@@ -194,9 +195,37 @@ jobs:
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
           if ls dist/* 1> /dev/null 2>&1; then
-            gh release upload "${GITHUB_REF_NAME}" dist/* --clobber
+            # Ensure the release exists before attempting upload
+            if ! gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+              echo "Release ${GITHUB_REF_NAME} not found. Creating release..."
+              gh release create "${GITHUB_REF_NAME}" \
+                --title "${GITHUB_REF_NAME}" \
+                --notes "Release ${GITHUB_REF_NAME}" || true
+            fi
+
+            # Upload with retry to handle concurrent upload race conditions
+            MAX_RETRIES=3
+            COUNT=0
+            until [ "$COUNT" -ge "$MAX_RETRIES" ]; do
+              echo "Uploading assets to release ${GITHUB_REF_NAME} (attempt $((COUNT+1))/$MAX_RETRIES)..."
+              if gh release upload "${GITHUB_REF_NAME}" dist/* --clobber; then
+                echo "Upload successful."
+                break
+              fi
+              COUNT=$((COUNT+1))
+              if [ "$COUNT" -lt "$MAX_RETRIES" ]; then
+                echo "Upload failed. Retrying in 5s..."
+                sleep 5
+              fi
+            done
+
+            if [ "$COUNT" -ge "$MAX_RETRIES" ]; then
+              echo "Failed to upload assets after $MAX_RETRIES attempts."
+              exit 1
+            fi
           else
             echo "No assets found in dist/ to upload"
             exit 1
