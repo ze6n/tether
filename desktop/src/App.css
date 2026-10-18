@@ -129,8 +129,7 @@ body,
   min-height: 48px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 0 12px;
+  padding: 0;
   background: color-mix(in oklab, var(--sidebar) 80%, transparent);
   border-bottom: 1px solid var(--sidebar-border);
   box-sizing: border-box;

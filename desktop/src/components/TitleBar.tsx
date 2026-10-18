@@ -208,13 +208,17 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   return (
     <header
       ref={headerRef}
-      className={`custom-titlebar flex items-center h-[48px] relative select-none ${
-        isMac ? "px-3" : "pl-3 pr-0"
+      className={`custom-titlebar flex items-center h-[48px] relative select-none pl-3 ${
+        isMac ? "pr-3" : "pr-0"
       }`}
       data-tauri-drag-region="deep"
       onMouseDown={handleMouseDown}
       onDoubleClick={handleDoubleClick}
-      style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
+      style={{
+        WebkitAppRegion: "drag",
+        paddingLeft: 12,
+        paddingRight: isMac ? 12 : 0,
+      } as React.CSSProperties}
     >
       {/* 1. Traffic Lights Exclusion Zone (macOS only) */}
       {isMac && (

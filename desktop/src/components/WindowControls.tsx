@@ -78,7 +78,7 @@ export const WindowControls: React.FC = () => {
         aria-label="Minimize"
         data-no-drag="true"
         onClick={handleMinimize}
-        className="w-[46px] h-full flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/[0.08] active:bg-white/[0.12] transition-colors cursor-pointer"
+        className="w-[46px] h-full m-0 p-0 border-0 outline-none flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/[0.08] active:bg-white/[0.12] transition-colors cursor-pointer"
         style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
       >
         <svg
@@ -99,7 +99,7 @@ export const WindowControls: React.FC = () => {
         aria-label={isMaximized ? "Restore" : "Maximize"}
         data-no-drag="true"
         onClick={handleToggleMaximize}
-        className="w-[46px] h-full flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/[0.08] active:bg-white/[0.12] transition-colors cursor-pointer"
+        className="w-[46px] h-full m-0 p-0 border-0 outline-none flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/[0.08] active:bg-white/[0.12] transition-colors cursor-pointer"
         style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
       >
         {isMaximized ? (
@@ -137,7 +137,7 @@ export const WindowControls: React.FC = () => {
         aria-label="Close"
         data-no-drag="true"
         onClick={handleClose}
-        className="w-[46px] h-full flex items-center justify-center text-neutral-400 hover:text-white hover:bg-[#e81123] active:bg-[#c4101e] transition-colors cursor-pointer"
+        className="w-[46px] h-full m-0 p-0 border-0 outline-none flex items-center justify-center text-neutral-400 hover:text-white hover:bg-[#e81123] active:bg-[#c4101e] transition-colors cursor-pointer"
         style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
       >
         <svg
