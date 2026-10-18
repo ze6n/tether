@@ -4,8 +4,10 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AnimatePresence, motion } from "motion/react";
 import { Tab } from "../types";
 import { TabItem } from "./TabItem";
+import { WindowControls } from "./WindowControls";
 
 const appWindow = getCurrentWindow();
+const isMac = typeof navigator !== "undefined" && navigator.userAgent.includes("Mac");
 
 // Tab sizing thresholds (in pixels)
 const PREFERRED_ACTIVE = 200;
@@ -17,6 +19,7 @@ const PLUS_BUTTON_WIDTH = 30;
 const PLUS_GAP = 6;
 const MIN_DRAG_BUFFER = 8; // Minimal buffer to allow tabs to use full titlebar width
 const FIXED_DEFAULT_TABS_WIDTH = 205; // Home tab + File Transfer tab + gaps + divider
+const WINDOW_CONTROLS_WIDTH = isMac ? 0 : 138; // 3 x 46px buttons on Windows
 
 interface TitleBarProps {
   tabs: Tab[];
@@ -58,14 +61,17 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   }, []);
 
   // Compute available space for tabs using reclaimed right-side width
-  const trafficLightsWidth = isFullscreen ? 10 : 78;
-  const paddingX = 24; // 12px left + 12px right padding
+  const trafficLightsWidth = isMac ? (isFullscreen ? 10 : 78) : 0;
+  const paddingLeft = 12;
+  const paddingRight = isMac ? 12 : 0;
+  const paddingX = paddingLeft + paddingRight;
   const fixedOverhead =
     trafficLightsWidth +
     FIXED_DEFAULT_TABS_WIDTH +
     paddingX +
     PLUS_BUTTON_WIDTH +
     PLUS_GAP +
+    WINDOW_CONTROLS_WIDTH +
     MIN_DRAG_BUFFER;
   const availableTabsWidth = Math.max(80, headerWidth - fixedOverhead);
 
@@ -165,7 +171,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       return;
     }
 
-    if (!isFullscreen) {
+    if (isMac && !isFullscreen) {
       const rect = e.currentTarget.getBoundingClientRect();
       if (e.clientX - rect.left < 80) {
         return;
@@ -185,7 +191,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       return;
     }
 
-    if (!isFullscreen) {
+    if (isMac && !isFullscreen) {
       const rect = e.currentTarget.getBoundingClientRect();
       if (e.clientX - rect.left < 80) {
         return;
@@ -202,25 +208,29 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   return (
     <header
       ref={headerRef}
-      className="custom-titlebar flex items-center h-[48px] relative select-none"
+      className={`custom-titlebar flex items-center h-[48px] relative select-none ${
+        isMac ? "px-3" : "pl-3 pr-0"
+      }`}
       data-tauri-drag-region="deep"
       onMouseDown={handleMouseDown}
       onDoubleClick={handleDoubleClick}
       style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
     >
-      {/* 1. Traffic Lights Exclusion Zone: Animated collapse when in Fullscreen */}
-      <motion.div
-        animate={{ width: trafficLightsWidth }}
-        transition={{
-          type: "spring",
-          stiffness: 420,
-          damping: 32,
-          mass: 0.8,
-        }}
-        className="shrink-0 h-full pointer-events-none overflow-hidden"
-        data-no-drag="true"
-        style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
-      />
+      {/* 1. Traffic Lights Exclusion Zone (macOS only) */}
+      {isMac && (
+        <motion.div
+          animate={{ width: trafficLightsWidth }}
+          transition={{
+            type: "spring",
+            stiffness: 420,
+            damping: 32,
+            mass: 0.8,
+          }}
+          className="shrink-0 h-full pointer-events-none overflow-hidden"
+          data-no-drag="true"
+          style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+        />
+      )}
 
       {/* 2. Permanent Default Tabs (Home & File Transfer) */}
       <div
@@ -352,12 +362,15 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         </motion.button>
       </div>
 
-      {/* 3. Window Drag Region on the remaining right side */}
+      {/* 4. Window Drag Region on the remaining right side */}
       <div
         className="flex-1 min-w-[8px] h-full"
         data-tauri-drag-region="deep"
         style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
       />
+
+      {/* 5. Window Controls (Windows / non-macOS) */}
+      {!isMac && <WindowControls />}
     </header>
   );
 };

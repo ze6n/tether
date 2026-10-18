@@ -410,6 +410,7 @@ pub fn run() {
 
                 #[cfg(target_os = "windows")]
                 {
+                    let _ = window.set_decorations(false);
                     use window_vibrancy::apply_mica;
                     let _ = apply_mica(&window, Some(true));
                 }
