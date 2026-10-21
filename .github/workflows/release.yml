@@ -146,7 +146,7 @@ jobs:
       - name: Stage release assets
         shell: bash
         run: |
-          mkdir -p dist updater-meta
+          mkdir -p dist
 
           PYTHON_CMD="python3"
           if ! command -v python3 >/dev/null 2>&1; then
@@ -154,7 +154,7 @@ jobs:
           fi
 
           $PYTHON_CMD -c "
-          import os, shutil
+          import os, shutil, json
 
           target = '${{ matrix.target }}'
           platform = '${{ matrix.platform }}'
@@ -171,7 +171,7 @@ jobs:
           ignored_basenames = {'control.tar.gz', 'data.tar.gz'}
 
           staged_release = set()
-          staged_meta = set()
+          sig_dict = {}
 
           for d in search_dirs:
               if os.path.exists(d):
@@ -193,20 +193,46 @@ jobs:
                           # Standardize release filenames: use hyphen instead of underscore
                           dest_name = dest_name.replace('_', '-')
 
-                          # Save signatures for latest.json generator
+                          # Capture signatures in memory
                           if f.endswith('.sig'):
-                              if dest_name not in staged_meta:
-                                  shutil.copy2(src, os.path.join('updater-meta', dest_name))
-                                  staged_meta.add(dest_name)
-                                  print(f'Staged updater signature: {dest_name}')
+                              with open(src, 'r', encoding='utf-8') as sf:
+                                  sig_dict[dest_name] = sf.read().strip()
+                              print(f'Captured updater signature: {dest_name}')
 
                           # Save public release installers
                           elif any(f.endswith(ext) for ext in valid_release_exts):
                               if dest_name not in staged_release:
                                   shutil.copy2(src, os.path.join('dist', dest_name))
-                                  shutil.copy2(src, os.path.join('updater-meta', dest_name))
                                   staged_release.add(dest_name)
                                   print(f'Staged release installer: {dest_name}')
+
+          # Platform mapping for Tauri updater
+          platform_mapping = {
+              'macos-arm64': 'darwin-aarch64',
+              'macos-intel': 'darwin-x86_64',
+              'windows-amd64': 'windows-x86_64',
+              'linux-amd64': 'linux-x86_64'
+          }
+
+          tauri_plat = platform_mapping.get(platform)
+          if tauri_plat:
+              # Prioritize official updater packages (.app.tar.gz.sig, -setup.exe.sig, .AppImage.sig)
+              sig_keys = list(sig_dict.keys())
+              sig_keys.sort(key=lambda s: 0 if any(k in s for k in ['.app.tar.gz.sig', '-setup.exe.sig', '.AppImage.sig']) else 1)
+
+              for sig_name in sig_keys:
+                  bundle_name = sig_name[:-4]  # strip .sig
+                  if bundle_name in staged_release:
+                      meta = {
+                          'platform': tauri_plat,
+                          'filename': bundle_name,
+                          'signature': sig_dict[sig_name]
+                      }
+                      meta_file = os.path.join('dist', f'updater-{platform}.json')
+                      with open(meta_file, 'w', encoding='utf-8') as mf:
+                          json.dump(meta, mf, indent=2)
+                      print(f'Generated updater fragment {meta_file}: {tauri_plat} -> {bundle_name}')
+                      break
           "
 
           echo "Staged clean assets ready for release:"
@@ -232,25 +258,40 @@ jobs:
             done
           fi
 
-      - name: Archive updater signatures and bundles for manifest generation
-        uses: actions/upload-artifact@v4
-        with:
-          name: updater-${{ matrix.platform }}
-          path: updater-meta/*
-          if-no-files-found: warn
-
   generate-updater-manifest:
     name: Generate & Publish latest.json
     needs: upload-binaries
     runs-on: ubuntu-latest
     steps:
-      - name: Download updater artifacts from all matrix runners
-        uses: actions/download-artifact@v4
-        with:
-          path: all-updater-artifacts
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download updater metadata from GitHub Release
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir -p updater-fragments
+          cd updater-fragments
+          MAX_RETRIES=3
+          COUNT=0
+          until [ "$COUNT" -ge "$MAX_RETRIES" ]; do
+            echo "Downloading updater fragments from ${GH_REPO} release ${GITHUB_REF_NAME} (attempt $((COUNT+1))/$MAX_RETRIES)..."
+            if gh release download "${GITHUB_REF_NAME}" -p "updater-*.json" --clobber; then
+              echo "Downloaded updater fragments successfully."
+              break
+            fi
+            COUNT=$((COUNT+1))
+            sleep 5
+          done
+          ls -la
 
       - name: Generate latest.json manifest
         shell: bash
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
         run: |
           python3 -c "
           import os, json, glob
@@ -266,37 +307,27 @@ jobs:
               'platforms': {}
           }
 
-          platform_mapping = {
-              'macos-arm64': 'darwin-aarch64',
-              'macos-intel': 'darwin-x86_64',
-              'windows-amd64': 'windows-x86_64',
-              'linux-amd64': 'linux-x86_64'
-          }
-
           repo = os.environ.get('GITHUB_REPOSITORY', 'ze6n/tether')
           base_url = f'https://github.com/{repo}/releases/download/{tag}'
 
-          for plat_folder, tauri_plat in platform_mapping.items():
-              folder = os.path.join('all-updater-artifacts', f'updater-{plat_folder}')
-              if not os.path.exists(folder):
-                  continue
+          fragments = glob.glob('updater-fragments/updater-*.json')
+          print(f'Found fragments: {fragments}')
 
-              sig_files = glob.glob(os.path.join(folder, '**', '*.sig'), recursive=True)
-              # Prioritize official updater packages over generic ones
-              sig_files.sort(key=lambda s: 0 if any(k in s for k in ['.app.tar.gz.sig', '-setup.exe.sig', '.AppImage.sig']) else 1)
-
-              for sig_file in sig_files:
-                  bundle_file = sig_file[:-4] # strip .sig
-                  if os.path.exists(bundle_file):
-                      filename = os.path.basename(bundle_file)
-                      with open(sig_file, 'r', encoding='utf-8') as sf:
-                          sig_content = sf.read().strip()
-                      manifest['platforms'][tauri_plat] = {
-                          'signature': sig_content,
+          for fpath in fragments:
+              try:
+                  with open(fpath, 'r', encoding='utf-8') as f:
+                      data = json.load(f)
+                  plat = data.get('platform')
+                  filename = data.get('filename')
+                  sig = data.get('signature')
+                  if plat and filename and sig:
+                      manifest['platforms'][plat] = {
+                          'signature': sig,
                           'url': f'{base_url}/{filename}'
                       }
-                      print(f'Mapped {tauri_plat} -> {filename}')
-                      break
+                      print(f'Mapped {plat} -> {filename}')
+              except Exception as e:
+                  print(f'Error reading {fpath}: {e}')
 
           with open('latest.json', 'w', encoding='utf-8') as out:
               json.dump(manifest, out, indent=2)
@@ -305,7 +336,7 @@ jobs:
           print(json.dumps(manifest, indent=2))
           "
 
-      - name: Upload latest.json
+      - name: Publish latest.json & cleanup temporary metadata
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -313,4 +344,10 @@ jobs:
         run: |
           if [ -f latest.json ]; then
             gh release upload "${GITHUB_REF_NAME}" latest.json --clobber
+            echo "Published latest.json to release ${GITHUB_REF_NAME}"
           fi
+          # Clean up temporary JSON fragment assets from release
+          gh release delete-asset "${GITHUB_REF_NAME}" updater-macos-arm64.json -y 2>/dev/null || true
+          gh release delete-asset "${GITHUB_REF_NAME}" updater-macos-intel.json -y 2>/dev/null || true
+          gh release delete-asset "${GITHUB_REF_NAME}" updater-windows-amd64.json -y 2>/dev/null || true
+          gh release delete-asset "${GITHUB_REF_NAME}" updater-linux-amd64.json -y 2>/dev/null || true
