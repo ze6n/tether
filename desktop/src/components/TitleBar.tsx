@@ -373,7 +373,8 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
       />
 
-      {/* 5. Window Controls (Windows / non-macOS) */}
+
+      {/* 6. Window Controls (Windows / non-macOS) */}
       {!isMac && <WindowControls />}
     </header>
   );

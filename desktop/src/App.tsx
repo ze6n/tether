@@ -6,6 +6,7 @@ import { TitleBar } from "./components/TitleBar";
 import { NewTabSearch } from "./components/NewTabSearch";
 import { TerminalView } from "./components/TerminalView";
 import { DashboardView } from "./components/DashboardView";
+import { initAutoUpdater } from "./lib/updater";
 import "./App.css";
 
 const appWindow = getCurrentWindow();
@@ -16,6 +17,8 @@ function App() {
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   useEffect(() => {
+    initAutoUpdater();
+
     invoke("show_traffic_lights").catch((e) =>
       console.error("Failed to show traffic lights on mount:", e)
     );

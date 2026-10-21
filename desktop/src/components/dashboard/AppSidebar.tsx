@@ -2,11 +2,15 @@ import * as React from "react"
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
 } from "ui"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
@@ -14,8 +18,19 @@ import {
   Key01Icon,
   FingerPrintIcon,
   LogsIcon,
+  Settings02Icon,
+  Refresh04Icon,
+  ArrowDown02Icon,
+  Refresh01Icon,
 } from "@hugeicons/core-free-icons"
 import type { DashboardSection } from "../../types"
+import {
+  subscribeUpdater,
+  checkForUpdates,
+  startDownload,
+  applyUpdateNow,
+  UpdaterState,
+} from "../../lib/updater"
 
 interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
   activeSection?: DashboardSection
@@ -38,6 +53,150 @@ export function AppSidebar({
   onSelectSection,
   ...props
 }: AppSidebarProps) {
+  const [updaterState, setUpdaterState] = React.useState<UpdaterState>({ status: "idle" })
+
+  React.useEffect(() => {
+    return subscribeUpdater(setUpdaterState)
+  }, [])
+
+  const renderUpdaterAction = () => {
+    if (updaterState.status === "downloading") {
+      const radius = 11
+      const circumference = 2 * Math.PI * radius
+      const safePct = Math.max(0, Math.min(100, updaterState.progress))
+      const strokeDashoffset = circumference * (1 - safePct / 100)
+
+      return (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <div
+                role="status"
+                aria-label={`Downloading update ${safePct}%`}
+                className="relative flex size-8 items-center justify-center rounded-full select-none"
+              >
+                <svg className="size-8 -rotate-90" viewBox="0 0 32 32">
+                  <circle
+                    cx="16"
+                    cy="16"
+                    r={radius}
+                    className="stroke-muted-foreground/20"
+                    strokeWidth="2.5"
+                    fill="none"
+                  />
+                  <circle
+                    cx="16"
+                    cy="16"
+                    r={radius}
+                    className="stroke-primary transition-all duration-200 ease-out"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    fill="none"
+                    strokeDasharray={circumference}
+                    strokeDashoffset={strokeDashoffset}
+                  />
+                </svg>
+                <div className="absolute inset-0 flex items-center justify-center text-primary pointer-events-none">
+                  <HugeiconsIcon
+                    icon={ArrowDown02Icon}
+                    strokeWidth={2.2}
+                    className="size-3.5 animate-pulse"
+                  />
+                </div>
+              </div>
+            }
+          />
+          <TooltipContent side="top" sideOffset={6}>
+            <span>Downloading update: {safePct}%</span>
+          </TooltipContent>
+        </Tooltip>
+      )
+    }
+
+    if (updaterState.status === "available") {
+      return (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <button
+                type="button"
+                onClick={() => startDownload()}
+                aria-label={`Update v${updaterState.version} ready to download`}
+                className="relative flex size-8 items-center justify-center rounded-full text-muted-foreground/80 hover:text-foreground hover:bg-sidebar-accent transition-colors cursor-pointer select-none"
+              >
+                <HugeiconsIcon icon={ArrowDown02Icon} strokeWidth={2} className="size-4" />
+                {/* White highlight mark: single dot on top right */}
+                <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-white shadow-xs" />
+              </button>
+            }
+          />
+          <TooltipContent side="top" sideOffset={6} className="max-w-xs">
+            <div className="flex flex-col gap-0.5">
+              <span className="font-medium text-xs">Update v{updaterState.version} available</span>
+              <span className="text-[11px] text-muted-foreground">Click to start downloading</span>
+            </div>
+          </TooltipContent>
+        </Tooltip>
+      )
+    }
+
+    if (updaterState.status === "ready") {
+      return (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <button
+                type="button"
+                onClick={() => applyUpdateNow()}
+                aria-label={`Restart to apply update v${updaterState.version}`}
+                className="flex size-8 items-center justify-center rounded-full text-emerald-400 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 transition-all cursor-pointer shadow-xs"
+              >
+                <HugeiconsIcon icon={Refresh01Icon} strokeWidth={2.2} className="size-4 animate-spin-slow" />
+              </button>
+            }
+          />
+          <TooltipContent side="top" sideOffset={6} className="max-w-xs">
+            <div className="flex flex-col gap-0.5">
+              <span className="font-medium text-xs">Update downloaded (v{updaterState.version})</span>
+              <span className="text-[11px] text-muted-foreground">Click to restart and apply</span>
+            </div>
+          </TooltipContent>
+        </Tooltip>
+      )
+    }
+
+    const isChecking = updaterState.status === "checking"
+
+    return (
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <button
+              type="button"
+              disabled={isChecking}
+              onClick={() => checkForUpdates()}
+              aria-label={isChecking ? "Checking for updates..." : "Check for updates"}
+              className={`flex size-8 items-center justify-center rounded-full transition-colors select-none ${
+                isChecking
+                  ? "text-muted-foreground/40 cursor-wait"
+                  : "text-muted-foreground/60 hover:text-foreground hover:bg-sidebar-accent cursor-pointer"
+              }`}
+            >
+              <HugeiconsIcon
+                icon={Refresh04Icon}
+                strokeWidth={2}
+                className={`size-4 ${isChecking ? "animate-spin text-muted-foreground/70" : ""}`}
+              />
+            </button>
+          }
+        />
+        <TooltipContent side="top" sideOffset={6}>
+          <span>{isChecking ? "Checking for updates..." : "Check for updates"}</span>
+        </TooltipContent>
+      </Tooltip>
+    )
+  }
+
   return (
     <Sidebar collapsible="icon" {...props}>
       <SidebarContent>
@@ -60,6 +219,36 @@ export function AppSidebar({
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
+
+      {/* Sticky Bottom Settings & Updates Section */}
+      <SidebarFooter className="border-t border-sidebar-border/60 p-2">
+        <div className="flex items-center justify-between group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:gap-2">
+          {/* Left: Grayscaled Settings icon */}
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  aria-label="Settings"
+                  className="flex size-8 items-center justify-center rounded-full text-muted-foreground/50 hover:text-muted-foreground/80 hover:bg-sidebar-accent transition-colors select-none cursor-default"
+                >
+                  <HugeiconsIcon
+                    icon={Settings02Icon}
+                    strokeWidth={2}
+                    className="size-4 grayscale opacity-60"
+                  />
+                </button>
+              }
+            />
+            <TooltipContent side="top" sideOffset={6}>
+              <span>Settings</span>
+            </TooltipContent>
+          </Tooltip>
+
+          {/* Right: Check for updates / download / restart */}
+          {renderUpdaterAction()}
+        </div>
+      </SidebarFooter>
     </Sidebar>
   )
 }

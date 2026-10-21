@@ -1,6 +1,6 @@
 [package]
 name = "tether"
-version = "26.0.0"
+version = "1.0.1"
 description = "A Tauri App"
 authors = ["you"]
 edition = "2021"
@@ -31,6 +31,8 @@ ssh-key = { version = "0.6.7", features = ["ed25519", "rsa", "ecdsa", "crypto", 
 tokio = { version = "1.53.3", features = ["full"] }
 async-trait = "0.1.92"
 arboard = "3.7.0"
+tauri-plugin-updater = "2.14.0"
+tauri-plugin-process = "2.4.0"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

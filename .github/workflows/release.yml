@@ -5,7 +5,6 @@ on:
   push:
     tags:
       - 'v*'
-      - '*'
   workflow_dispatch:
 
 permissions:
@@ -26,7 +25,7 @@ jobs:
           CURRENT_TAG="${GITHUB_REF_NAME}"
           PREV_TAG=""
 
-          # Find the closest previous tag ancestor in git history
+          # Find closest previous tag ancestor in git history
           if git rev-parse "${CURRENT_TAG}^" >/dev/null 2>&1; then
             PREV_TAG=$(git describe --tags --abbrev=0 "${CURRENT_TAG}^" 2>/dev/null || true)
           fi
@@ -57,7 +56,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
-            echo "Release ${GITHUB_REF_NAME} already exists. Updating release notes..."
+            echo "Release ${GITHUB_REF_NAME} already exists in ${GH_REPO}. Updating notes..."
             gh release edit "${GITHUB_REF_NAME}" --title "${GITHUB_REF_NAME}" --notes-file RELEASE_NOTES.md
           else
             gh release create "${GITHUB_REF_NAME}" \
@@ -77,25 +76,25 @@ jobs:
           - os: macos-latest
             platform: macos-arm64
             target: aarch64-apple-darwin
-            bin_name: tether
+            bin_name: Tether
 
           # macOS Intel (x86_64)
           - os: macos-latest
             platform: macos-intel
             target: x86_64-apple-darwin
-            bin_name: tether
+            bin_name: Tether
 
           # Windows AMD64 (x86_64)
           - os: windows-latest
             platform: windows-amd64
             target: x86_64-pc-windows-msvc
-            bin_name: tether.exe
+            bin_name: Tether.exe
 
           # Linux AMD64 (x86_64)
           - os: ubuntu-22.04
             platform: linux-amd64
             target: x86_64-unknown-linux-gnu
-            bin_name: tether
+            bin_name: Tether
 
     steps:
       - name: Checkout repository
@@ -130,24 +129,25 @@ jobs:
 
       - name: Install frontend dependencies
         shell: bash
-        run: bun install --frozen-lockfile
+        run: bun install
 
       - name: Build frontend
         shell: bash
         run: bun run --cwd desktop build
 
-      - name: Build Tauri release and bundles
+      - name: Build Tauri release and bundles with Signing
         shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           bun run --cwd desktop tauri build --target ${{ matrix.target }} --ci
 
       - name: Stage release assets
         shell: bash
         run: |
-          mkdir -p dist
-          TAG="${GITHUB_REF_NAME}"
+          mkdir -p dist updater-meta
 
-          # 1. Search for generated bundles (DMG, AppImage, deb, MSI, NSIS exe)
           PYTHON_CMD="python3"
           if ! command -v python3 >/dev/null 2>&1; then
             PYTHON_CMD="python"
@@ -157,76 +157,160 @@ jobs:
           import os, shutil
 
           target = '${{ matrix.target }}'
-          bundle_dir = f'target/{target}/release/bundle'
-          if not os.path.exists(bundle_dir):
-              bundle_dir = 'target/release/bundle'
+          platform = '${{ matrix.platform }}'
+          search_dirs = [
+              f'target/{target}/release/bundle',
+              'target/release/bundle',
+              f'desktop/src-tauri/target/{target}/release/bundle',
+              'desktop/src-tauri/target/release/bundle',
+          ]
 
-          exts = ('.dmg', '.app.tar.gz', '.msi', '.exe', '.deb', '.AppImage', '.tar.gz', '.zip')
-          if os.path.exists(bundle_dir):
-              for root, _, files in os.walk(bundle_dir):
-                  for f in files:
-                      if any(f.endswith(ext) for ext in exts):
+          # Clean end-user installers and updater archives to publish on GitHub Release
+          valid_release_exts = ('.dmg', '.app.tar.gz', '-setup.exe', '.msi', '.AppImage', '.deb')
+          # Ignore internal package build artifacts
+          ignored_basenames = {'control.tar.gz', 'data.tar.gz'}
+
+          staged_release = set()
+          staged_meta = set()
+
+          for d in search_dirs:
+              if os.path.exists(d):
+                  for root, _, files in os.walk(d):
+                      for f in files:
+                          if f in ignored_basenames:
+                              continue
                           src = os.path.join(root, f)
-                          shutil.copy2(src, 'dist/')
-                          print(f'Staged bundle: {f}')
+
+                          # On macOS, differentiate updater bundles by architecture to avoid collisions
+                          dest_name = f
+                          if 'macos' in platform:
+                              arch_suffix = 'aarch64' if 'arm64' in platform else 'x64'
+                              if f.lower() == 'tether.app.tar.gz':
+                                  dest_name = f'Tether-{arch_suffix}.app.tar.gz'
+                              elif f.lower() == 'tether.app.tar.gz.sig':
+                                  dest_name = f'Tether-{arch_suffix}.app.tar.gz.sig'
+
+                          # Standardize release filenames: use hyphen instead of underscore
+                          dest_name = dest_name.replace('_', '-')
+
+                          # Save signatures for latest.json generator
+                          if f.endswith('.sig'):
+                              if dest_name not in staged_meta:
+                                  shutil.copy2(src, os.path.join('updater-meta', dest_name))
+                                  staged_meta.add(dest_name)
+                                  print(f'Staged updater signature: {dest_name}')
+
+                          # Save public release installers
+                          elif any(f.endswith(ext) for ext in valid_release_exts):
+                              if dest_name not in staged_release:
+                                  shutil.copy2(src, os.path.join('dist', dest_name))
+                                  shutil.copy2(src, os.path.join('updater-meta', dest_name))
+                                  staged_release.add(dest_name)
+                                  print(f'Staged release installer: {dest_name}')
           "
 
-          # 2. Stage standalone executable binary
-          BIN_PATH="target/${{ matrix.target }}/release/${{ matrix.bin_name }}"
-          if [ ! -f "$BIN_PATH" ]; then
-            BIN_PATH="target/release/${{ matrix.bin_name }}"
-          fi
-
-          if [ -f "$BIN_PATH" ]; then
-            EXT=""
-            if [[ "${{ matrix.bin_name }}" == *.exe ]]; then
-              EXT=".exe"
-            fi
-            STANDALONE_NAME="ssh-client-${TAG}-${{ matrix.platform }}${EXT}"
-            cp "$BIN_PATH" "dist/${STANDALONE_NAME}"
-            chmod +x "dist/${STANDALONE_NAME}" 2>/dev/null || true
-            echo "Staged standalone binary: ${STANDALONE_NAME}"
-          fi
-
-          echo "Staged assets ready for upload:"
+          echo "Staged clean assets ready for release:"
           ls -la dist/
 
-      - name: Upload assets to GitHub Release
+      - name: Upload clean assets
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
           if ls dist/* 1> /dev/null 2>&1; then
-            # Ensure the release exists before attempting upload
-            if ! gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
-              echo "Release ${GITHUB_REF_NAME} not found. Creating release..."
-              gh release create "${GITHUB_REF_NAME}" \
-                --title "${GITHUB_REF_NAME}" \
-                --notes "Release ${GITHUB_REF_NAME}" || true
-            fi
-
-            # Upload with retry to handle concurrent upload race conditions
             MAX_RETRIES=3
             COUNT=0
             until [ "$COUNT" -ge "$MAX_RETRIES" ]; do
-              echo "Uploading assets to release ${GITHUB_REF_NAME} (attempt $((COUNT+1))/$MAX_RETRIES)..."
+              echo "Uploading assets to ${GH_REPO} release ${GITHUB_REF_NAME} (attempt $((COUNT+1))/$MAX_RETRIES)..."
               if gh release upload "${GITHUB_REF_NAME}" dist/* --clobber; then
-                echo "Upload successful."
+                echo "Upload to ${GH_REPO} successful."
                 break
               fi
               COUNT=$((COUNT+1))
-              if [ "$COUNT" -lt "$MAX_RETRIES" ]; then
-                echo "Upload failed. Retrying in 5s..."
-                sleep 5
-              fi
+              sleep 5
             done
+          fi
 
-            if [ "$COUNT" -ge "$MAX_RETRIES" ]; then
-              echo "Failed to upload assets after $MAX_RETRIES attempts."
-              exit 1
-            fi
-          else
-            echo "No assets found in dist/ to upload"
-            exit 1
+      - name: Archive updater signatures and bundles for manifest generation
+        uses: actions/upload-artifact@v4
+        with:
+          name: updater-${{ matrix.platform }}
+          path: updater-meta/*
+          if-no-files-found: warn
+
+  generate-updater-manifest:
+    name: Generate & Publish latest.json
+    needs: upload-binaries
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download updater artifacts from all matrix runners
+        uses: actions/download-artifact@v4
+        with:
+          path: all-updater-artifacts
+
+      - name: Generate latest.json manifest
+        shell: bash
+        run: |
+          python3 -c "
+          import os, json, glob
+          from datetime import datetime, timezone
+
+          tag = os.environ.get('GITHUB_REF_NAME', '')
+          clean_version = tag.lstrip('v')
+
+          manifest = {
+              'version': clean_version,
+              'notes': f'Tether {tag}',
+              'pub_date': datetime.now(timezone.utc).isoformat(),
+              'platforms': {}
+          }
+
+          platform_mapping = {
+              'macos-arm64': 'darwin-aarch64',
+              'macos-intel': 'darwin-x86_64',
+              'windows-amd64': 'windows-x86_64',
+              'linux-amd64': 'linux-x86_64'
+          }
+
+          repo = os.environ.get('GITHUB_REPOSITORY', 'ze6n/tether')
+          base_url = f'https://github.com/{repo}/releases/download/{tag}'
+
+          for plat_folder, tauri_plat in platform_mapping.items():
+              folder = os.path.join('all-updater-artifacts', f'updater-{plat_folder}')
+              if not os.path.exists(folder):
+                  continue
+
+              sig_files = glob.glob(os.path.join(folder, '**', '*.sig'), recursive=True)
+              # Prioritize official updater packages over generic ones
+              sig_files.sort(key=lambda s: 0 if any(k in s for k in ['.app.tar.gz.sig', '-setup.exe.sig', '.AppImage.sig']) else 1)
+
+              for sig_file in sig_files:
+                  bundle_file = sig_file[:-4] # strip .sig
+                  if os.path.exists(bundle_file):
+                      filename = os.path.basename(bundle_file)
+                      with open(sig_file, 'r', encoding='utf-8') as sf:
+                          sig_content = sf.read().strip()
+                      manifest['platforms'][tauri_plat] = {
+                          'signature': sig_content,
+                          'url': f'{base_url}/{filename}'
+                      }
+                      print(f'Mapped {tauri_plat} -> {filename}')
+                      break
+
+          with open('latest.json', 'w', encoding='utf-8') as out:
+              json.dump(manifest, out, indent=2)
+
+          print('Generated latest.json content:')
+          print(json.dumps(manifest, indent=2))
+          "
+
+      - name: Upload latest.json
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [ -f latest.json ]; then
+            gh release upload "${GITHUB_REF_NAME}" latest.json --clobber
           fi
