@@ -12,6 +12,28 @@ interface TerminalViewProps {
   onTitleChange?: (title: string) => void;
 }
 
+export const DEFAULT_FONT_SIZE = 13;
+export const MIN_FONT_SIZE = 8;
+export const MAX_FONT_SIZE = 36;
+export const FONT_SIZE_STEP = 1;
+export const TERMINAL_FONT_SIZE_KEY = "ssh_client_terminal_font_size";
+export const TERMINAL_ZOOM_EVENT = "terminal-font-size-changed";
+
+export function getStoredFontSize(): number {
+  if (typeof window === "undefined" || !window.localStorage) return DEFAULT_FONT_SIZE;
+  try {
+    const val = localStorage.getItem(TERMINAL_FONT_SIZE_KEY);
+    if (!val) return DEFAULT_FONT_SIZE;
+    const parsed = parseInt(val, 10);
+    if (isNaN(parsed) || parsed < MIN_FONT_SIZE || parsed > MAX_FONT_SIZE) {
+      return DEFAULT_FONT_SIZE;
+    }
+    return parsed;
+  } catch (_) {
+    return DEFAULT_FONT_SIZE;
+  }
+}
+
 export const TerminalView: React.FC<TerminalViewProps> = ({
   tabId,
   hostId,
@@ -22,6 +44,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
+  const applyZoomRef = useRef<((action: "in" | "out" | "reset") => void) | null>(null);
 
   const onExitRef = useRef(onExit);
   onExitRef.current = onExit;
@@ -38,11 +61,13 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
     let unlistenOutput: (() => void) | null = null;
     let unlistenExit: (() => void) | null = null;
 
+    const initialFontSize = getStoredFontSize();
+
     // Create xterm terminal matching Taupe theme
     const terminal = new Terminal({
       cursorBlink: true,
       cursorStyle: "block",
-      fontSize: 13,
+      fontSize: initialFontSize,
       lineHeight: 1.25,
       fontFamily:
         'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace',
@@ -83,6 +108,59 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
 
     const isMac = typeof navigator !== "undefined" && navigator.userAgent.includes("Mac");
 
+    const applyZoom = (action: "in" | "out" | "reset") => {
+      const currentSize = terminal.options.fontSize ?? DEFAULT_FONT_SIZE;
+      let nextSize = currentSize;
+
+      if (action === "in") {
+        nextSize = Math.min(MAX_FONT_SIZE, currentSize + FONT_SIZE_STEP);
+      } else if (action === "out") {
+        nextSize = Math.max(MIN_FONT_SIZE, currentSize - FONT_SIZE_STEP);
+      } else if (action === "reset") {
+        nextSize = DEFAULT_FONT_SIZE;
+      }
+
+      if (nextSize === currentSize) return;
+
+      terminal.options.fontSize = nextSize;
+      try {
+        localStorage.setItem(TERMINAL_FONT_SIZE_KEY, nextSize.toString());
+      } catch (_) {}
+
+      // Notify any other active/background terminal tabs to synchronize font size
+      window.dispatchEvent(
+        new CustomEvent<number>(TERMINAL_ZOOM_EVENT, { detail: nextSize })
+      );
+
+      if (container.clientWidth > 0 && container.clientHeight > 0) {
+        try {
+          fitAddon.fit();
+          const cols = Math.max(20, terminal.cols || 80);
+          const rows = Math.max(5, terminal.rows || 24);
+          invoke("resize_pty", { id: tabId, cols, rows }).catch(console.error);
+        } catch (_) {}
+      }
+    };
+    applyZoomRef.current = applyZoom;
+
+    // Cross-tab synchronization listener
+    const handleZoomSync = (e: Event) => {
+      const customEvent = e as CustomEvent<number>;
+      const newSize = customEvent.detail;
+      if (typeof newSize === "number" && terminal.options.fontSize !== newSize) {
+        terminal.options.fontSize = newSize;
+        if (container.clientWidth > 0 && container.clientHeight > 0) {
+          try {
+            fitAddon.fit();
+            const cols = Math.max(20, terminal.cols || 80);
+            const rows = Math.max(5, terminal.rows || 24);
+            invoke("resize_pty", { id: tabId, cols, rows }).catch(console.error);
+          } catch (_) {}
+        }
+      }
+    };
+    window.addEventListener(TERMINAL_ZOOM_EVENT, handleZoomSync);
+
     const doPaste = () => {
       if (isPasting) return;
       isPasting = true;
@@ -102,9 +180,55 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
         });
     };
 
-    // Handle cross-platform copy / paste shortcuts cleanly without triggering WebKit popups
+    // Handle cross-platform copy / paste and zooming shortcuts cleanly
     terminal.attachCustomKeyEventHandler((e) => {
       const isModifier = isMac ? e.metaKey : e.ctrlKey;
+
+      // Terminal zoom shortcuts (Cmd on macOS, Ctrl on Windows/Linux)
+      if (isModifier && !e.altKey) {
+        // Zoom In: '=' or '+' or 'Equal' or 'NumpadAdd'
+        if (
+          e.key === "=" ||
+          e.key === "+" ||
+          e.code === "Equal" ||
+          e.code === "NumpadAdd"
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.type === "keydown") {
+            applyZoom("in");
+          }
+          return false;
+        }
+
+        // Zoom Out: '-' or '_' or 'Minus' or 'NumpadSubtract'
+        if (
+          e.key === "-" ||
+          e.key === "_" ||
+          e.code === "Minus" ||
+          e.code === "NumpadSubtract"
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.type === "keydown") {
+            applyZoom("out");
+          }
+          return false;
+        }
+
+        // Reset Zoom: '0' or 'Digit0' or 'Numpad0' (without Shift)
+        if (
+          !e.shiftKey &&
+          (e.key === "0" || e.code === "Digit0" || e.code === "Numpad0")
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.type === "keydown") {
+            applyZoom("reset");
+          }
+          return false;
+        }
+      }
 
       // Copy shortcut (Cmd+C on macOS, Ctrl+C / Ctrl+Shift+C on Windows/Linux)
       if (
@@ -156,6 +280,28 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
       doPaste();
     };
     container.addEventListener("paste", handleNativePaste, true);
+
+    // Wheel & pinch zooming (Cmd+Wheel on macOS, Ctrl+Wheel on Windows/Linux, trackpad pinch)
+    let wheelDeltaAccumulator = 0;
+    const WHEEL_THRESHOLD = 50;
+
+    const handleWheel = (e: WheelEvent) => {
+      const isZoomWheel = isMac ? (e.metaKey || e.ctrlKey) : e.ctrlKey;
+      if (isZoomWheel) {
+        e.preventDefault();
+        e.stopPropagation();
+
+        wheelDeltaAccumulator += e.deltaY;
+        if (wheelDeltaAccumulator <= -WHEEL_THRESHOLD) {
+          applyZoom("in");
+          wheelDeltaAccumulator = 0;
+        } else if (wheelDeltaAccumulator >= WHEEL_THRESHOLD) {
+          applyZoom("out");
+          wheelDeltaAccumulator = 0;
+        }
+      }
+    };
+    container.addEventListener("wheel", handleWheel, { passive: false });
 
     // Update tab title when terminal reports OSC title updates
     terminal.onTitleChange((title) => {
@@ -252,9 +398,12 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
 
     return () => {
       isDisposed = true;
+      applyZoomRef.current = null;
       dataDisposable.dispose();
       resizeObserver.disconnect();
       container.removeEventListener("paste", handleNativePaste, true);
+      container.removeEventListener("wheel", handleWheel);
+      window.removeEventListener(TERMINAL_ZOOM_EVENT, handleZoomSync);
       if (unlistenOutput) unlistenOutput();
       if (unlistenExit) unlistenExit();
       terminal.dispose();
@@ -263,9 +412,57 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
     };
   }, [tabId, hostId]);
 
-  // When tab becomes active, re-fit terminal and refocus
+  // Window-level zoom shortcut fallback when terminal tab is active but focus is outside xterm textarea
+  useEffect(() => {
+    if (!isActive) return;
+
+    const isMac = typeof navigator !== "undefined" && navigator.userAgent.includes("Mac");
+
+    const handleWindowKeyDown = (e: KeyboardEvent) => {
+      const isModifier = isMac ? e.metaKey : e.ctrlKey;
+      if (!isModifier || e.altKey) return;
+
+      if (
+        e.key === "=" ||
+        e.key === "+" ||
+        e.code === "Equal" ||
+        e.code === "NumpadAdd"
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        applyZoomRef.current?.("in");
+      } else if (
+        e.key === "-" ||
+        e.key === "_" ||
+        e.code === "Minus" ||
+        e.code === "NumpadSubtract"
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        applyZoomRef.current?.("out");
+      } else if (
+        !e.shiftKey &&
+        (e.key === "0" || e.code === "Digit0" || e.code === "Numpad0")
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        applyZoomRef.current?.("reset");
+      }
+    };
+
+    window.addEventListener("keydown", handleWindowKeyDown, true);
+    return () => {
+      window.removeEventListener("keydown", handleWindowKeyDown, true);
+    };
+  }, [isActive]);
+
+  // When tab becomes active, sync font size if changed while inactive, re-fit terminal and refocus
   useEffect(() => {
     if (isActive && terminalRef.current && fitAddonRef.current) {
+      const storedFontSize = getStoredFontSize();
+      if (terminalRef.current.options.fontSize !== storedFontSize) {
+        terminalRef.current.options.fontSize = storedFontSize;
+      }
       const timer = setTimeout(() => {
         try {
           fitAddonRef.current?.fit();

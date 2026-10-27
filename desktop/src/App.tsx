@@ -96,19 +96,52 @@ function App() {
   }, []);
 
   useEffect(() => {
+    const isMac = typeof navigator !== "undefined" && navigator.userAgent.includes("Mac");
+
     const handleKeyDown = (e: KeyboardEvent) => {
-      const isModifier = e.metaKey || e.ctrlKey;
+      const isModifier = isMac ? e.metaKey : e.ctrlKey;
+
       if (isModifier && (e.key.toLowerCase() === "w" || e.code === "KeyW")) {
         e.preventDefault();
         if (activeTabId !== "home" && activeTabId !== "file-transfer") {
           closeTabById(activeTabId);
         }
+        return;
+      }
+
+      // Prevent native webview zooming across the whole window
+      if (
+        isModifier &&
+        !e.altKey &&
+        (e.key === "=" ||
+          e.key === "+" ||
+          e.code === "Equal" ||
+          e.code === "NumpadAdd" ||
+          e.key === "-" ||
+          e.key === "_" ||
+          e.code === "Minus" ||
+          e.code === "NumpadSubtract" ||
+          e.key === "0" ||
+          e.code === "Digit0" ||
+          e.code === "Numpad0")
+      ) {
+        e.preventDefault();
+      }
+    };
+
+    const handleWheel = (e: WheelEvent) => {
+      const isZoomWheel = isMac ? (e.metaKey || e.ctrlKey) : e.ctrlKey;
+      if (isZoomWheel) {
+        // Prevent default webview zoom (TerminalView handles terminal-specific zoom itself)
+        e.preventDefault();
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("wheel", handleWheel, { passive: false });
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("wheel", handleWheel);
     };
   }, [activeTabId, closeTabById]);
 
