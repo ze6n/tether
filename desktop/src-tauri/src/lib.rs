@@ -1,3 +1,4 @@
+pub mod fs_local;
 pub mod crypto;
 pub mod db;
 pub mod pty;
@@ -330,6 +331,7 @@ pub fn run() {
         .manage(pty::PtyManager::new())
         .manage(ssh::SshSessionManager::new())
         .manage(vault::VaultState(crypto::VaultKeyManager::new()))
+        .manage(fs_local::FsLocalState::default())
         .setup(|app| {
             use tauri::Manager;
 
@@ -434,7 +436,8 @@ pub fn run() {
             vault::delete_key,
             vault::get_hosts,
             vault::save_host,
-            vault::delete_host
+            vault::delete_host,
+            fs_local::fs_list_directory
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
