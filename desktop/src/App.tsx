@@ -6,6 +6,7 @@ import { TitleBar } from "./components/TitleBar";
 import { NewTabSearch } from "./components/NewTabSearch";
 import { TerminalView } from "./components/TerminalView";
 import { DashboardView } from "./components/DashboardView";
+import { LeftFileManager } from "./components/files/LeftFileManager";
 import { initAutoUpdater } from "./lib/updater";
 import "./App.css";
 
@@ -225,7 +226,16 @@ function App() {
           }
 
           if (activeTabId === "file-transfer") {
-            return <h1 className="center-text">File Transfer</h1>;
+            return (
+              <div className="flex h-full w-full bg-background overflow-hidden">
+                <div className="w-1/2 h-full border-r border-border/60 flex flex-col">
+                  <LeftFileManager />
+                </div>
+                <div className="w-1/2 h-full flex flex-col items-center justify-center text-muted-foreground text-xs">
+                  {/* Reserved for future right pane */}
+                </div>
+              </div>
+            );
           }
 
           return null;
