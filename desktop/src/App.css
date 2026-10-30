@@ -112,13 +112,14 @@ body,
   background: transparent;
 }
 
+.app-container,
 .window-frame {
   width: 100vw;
   height: 100vh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: transparent;
+  background-color: var(--background);
   box-sizing: border-box;
 }
 
@@ -153,13 +154,15 @@ body,
 /* Main Content Area */
 .main-content {
   flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  overflow: hidden;
   background-color: var(--background);
   color: var(--foreground);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  transition: background-color 0.2s ease;
 }
 
 .center-text {
