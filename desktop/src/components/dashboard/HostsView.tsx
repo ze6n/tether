@@ -15,8 +15,10 @@ import {
   Edit02Icon,
 } from "@hugeicons/core-free-icons"
 import { invoke } from "@tauri-apps/api/core"
+import { listen } from "@tauri-apps/api/event"
 import { AddHostForm, DEFAULT_HOST_FORM_DATA } from "./AddHostForm"
-import type { StoredHost, HostFormData } from "../../types"
+import { OsIcon } from "../OsIcon"
+import type { StoredHost, HostFormData, HostOsDetectedPayload } from "../../types"
 
 interface HostsViewProps {
   onAddHost?: () => void
@@ -113,6 +115,19 @@ export function HostsView({ onAddHost, onConnectHost }: HostsViewProps) {
 
   useEffect(() => {
     loadSavedHosts().then(setHosts)
+
+    const unlistenPromise = listen<HostOsDetectedPayload>("host-os-detected", (event) => {
+      const { hostId, osName } = event.payload
+      if (hostId && osName) {
+        setHosts((prev) =>
+          prev.map((h) => (h.id === hostId ? { ...h, osName } : h))
+        )
+      }
+    })
+
+    return () => {
+      unlistenPromise.then((fn) => fn())
+    }
   }, [])
 
   // Saving a connection strictly requires at least IP/Hostname and Username
@@ -256,11 +271,9 @@ export function HostsView({ onAddHost, onConnectHost }: HostsViewProps) {
                   className="w-[280px] max-w-full group relative flex items-center justify-between p-3 rounded-2xl border border-border/60 bg-card/40 hover:bg-muted/15 hover:border-foreground/20 transition-all cursor-pointer select-none"
                   title={`Click to connect to ${displayTitle}`}
                 >
-                  {/* Left: Blue Squircle Server Icon + Title & Subtitle */}
+                  {/* Left: OS Squircle Icon + Title & Subtitle */}
                   <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <div className="flex size-10 items-center justify-center rounded-xl bg-blue-600 text-white shrink-0 shadow-sm">
-                      <HugeiconsIcon icon={ServerIcon} strokeWidth={2} className="size-5" />
-                    </div>
+                    <OsIcon os={host.osName} size="md" className="shadow-sm" />
                     <div className="min-w-0 flex-1">
                       <div className="text-xs font-semibold text-foreground truncate" title={displayTitle}>
                         {displayTitle}

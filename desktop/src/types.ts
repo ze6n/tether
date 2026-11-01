@@ -5,6 +5,7 @@ export interface Tab {
   title: string;
   type?: TabType;
   hostId?: string;
+  osName?: string;
 }
 
 export type DashboardSection = "hosts" | "keys" | "known-hosts" | "logs";
@@ -17,7 +18,14 @@ export interface StoredHost {
   username?: string;
   password?: string;
   keyId?: string;
+  osName?: string;
   createdAt: number;
+}
+
+export interface HostOsDetectedPayload {
+  hostId: string;
+  osName: string;
+  tabId?: string;
 }
 
 export interface HostFormData {

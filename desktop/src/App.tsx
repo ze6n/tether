@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Tab, StoredHost } from "./types";
+import { Tab, StoredHost, HostOsDetectedPayload } from "./types";
 import { TitleBar } from "./components/TitleBar";
 import { NewTabSearch } from "./components/NewTabSearch";
 import { TerminalView } from "./components/TerminalView";
@@ -30,8 +31,26 @@ function App() {
       setIsFullscreen(e.payload);
     });
 
+    const unlistenOsPromise = listen<HostOsDetectedPayload>(
+      "host-os-detected",
+      (event) => {
+        const { hostId, osName, tabId } = event.payload;
+        if (osName) {
+          setTabs((prev) =>
+            prev.map((t) => {
+              if ((tabId && t.id === tabId) || (hostId && t.hostId === hostId)) {
+                return { ...t, osName };
+              }
+              return t;
+            })
+          );
+        }
+      }
+    );
+
     return () => {
       unlistenFsPromise.then((fn) => fn());
+      unlistenOsPromise.then((fn) => fn());
     };
   }, []);
 
@@ -53,6 +72,7 @@ function App() {
       title: host.label || host.ip,
       type: "terminal",
       hostId: host.id,
+      osName: host.osName,
     };
     setTabs((prev) => [...prev, newTab]);
     setActiveTabId(newId);
