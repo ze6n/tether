@@ -3,8 +3,23 @@ import { invoke } from "@tauri-apps/api/core";
 import { DirectoryListing, LocalFileItem } from "../../types";
 import { Breadcrumbs } from "./Breadcrumbs";
 import { FinderListView } from "./FinderListView";
+import { getDragSession, clearDragSession, DragItemDescriptor } from "./dragStore";
 
-export const LeftFileManager: React.FC = () => {
+interface LeftFileManagerProps {
+  onDropFromRemote?: (items: DragItemDescriptor[], localDir: string) => void;
+  onDragStartLocal?: (items: LocalFileItem[], e: React.DragEvent) => void;
+  onCurrentPathChange?: (path: string) => void;
+  refreshKey?: number;
+  isDropTarget?: boolean;
+}
+
+export const LeftFileManager: React.FC<LeftFileManagerProps> = ({
+  onDropFromRemote,
+  onDragStartLocal,
+  onCurrentPathChange,
+  refreshKey,
+  isDropTarget = false,
+}) => {
   const [listing, setListing] = useState<DirectoryListing | null>(null);
   const [history, setHistory] = useState<string[]>([]);
   const [historyIdx, setHistoryIdx] = useState(-1);
@@ -12,24 +27,30 @@ export const LeftFileManager: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const fetchDir = useCallback(async (path?: string, hidden: boolean = false) => {
-    setLoading(true);
-    setErrorMsg(null);
-    try {
-      const res = await invoke<DirectoryListing>("fs_list_directory", {
-        path: path || null,
-        showHidden: hidden,
-      });
-      setListing(res);
-      return res;
-    } catch (err: any) {
-      console.error("Failed to read directory:", err);
-      setErrorMsg(typeof err === "string" ? err : err.message || "Failed to read directory");
-      return null;
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const fetchDir = useCallback(
+    async (path?: string, hidden: boolean = false) => {
+      setLoading(true);
+      setErrorMsg(null);
+      try {
+        const res = await invoke<DirectoryListing>("fs_list_directory", {
+          path: path || null,
+          showHidden: hidden,
+        });
+        setListing(res);
+        onCurrentPathChange?.(res.current_path);
+        return res;
+      } catch (err: any) {
+        console.error("Failed to read directory:", err);
+        setErrorMsg(
+          typeof err === "string" ? err : err.message || "Failed to read directory"
+        );
+        return null;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [onCurrentPathChange]
+  );
 
   // Initialize at User Home Directory (~)
   useEffect(() => {
@@ -40,6 +61,13 @@ export const LeftFileManager: React.FC = () => {
       }
     });
   }, [fetchDir]);
+
+  // Auto-refresh when transfer completes
+  useEffect(() => {
+    if (refreshKey && refreshKey > 0 && listing) {
+      fetchDir(listing.current_path, showHidden);
+    }
+  }, [refreshKey]);
 
   const navigateTo = (newPath: string) => {
     if (!newPath || (listing && listing.current_path === newPath)) return;
@@ -88,6 +116,33 @@ export const LeftFileManager: React.FC = () => {
     }
   };
 
+  const handleDrop = (e: React.DragEvent) => {
+    if (!listing) return;
+
+    // 1. In-memory drag session (immune to WebKit pasteboard stripping)
+    const session = getDragSession();
+    if (session && session.sourcePane === "remote" && session.items.length > 0) {
+      onDropFromRemote?.(session.items, listing.current_path);
+      clearDragSession();
+      return;
+    }
+
+    // 2. Fallback to standard text/plain JSON
+    try {
+      const textData = e.dataTransfer.getData("text/plain");
+      if (textData) {
+        const parsed = JSON.parse(textData);
+        const items: DragItemDescriptor[] = Array.isArray(parsed) ? parsed : [parsed];
+        if (items.length > 0) {
+          onDropFromRemote?.(items, listing.current_path);
+          return;
+        }
+      }
+    } catch (err) {
+      console.error("LeftFileManager: Failed to parse fallback drop payload", err);
+    }
+  };
+
   return (
     <div className="flex flex-col h-full w-full bg-background text-foreground overflow-hidden select-none">
       {/* Top Breadcrumb Bar */}
@@ -125,6 +180,10 @@ export const LeftFileManager: React.FC = () => {
         icons={listing?.icons}
         loading={loading}
         onOpenItem={handleOpenItem}
+        paneType="local"
+        isDropTarget={isDropTarget}
+        onDragStartItems={onDragStartLocal}
+        onDropOnPane={handleDrop}
       />
     </div>
   );

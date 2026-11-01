@@ -6,7 +6,7 @@ import { TitleBar } from "./components/TitleBar";
 import { NewTabSearch } from "./components/NewTabSearch";
 import { TerminalView } from "./components/TerminalView";
 import { DashboardView } from "./components/DashboardView";
-import { LeftFileManager } from "./components/files/LeftFileManager";
+import { FileManagerSplitView } from "./components/files/FileManagerSplitView";
 import { initAutoUpdater } from "./lib/updater";
 import "./App.css";
 
@@ -159,6 +159,7 @@ function App() {
       />
 
       <main className="main-content bg-background text-foreground relative w-full h-full overflow-hidden">
+        {/* Terminal Sessions (Persistent in DOM) */}
         {tabs
           .filter((t) => t.type === "terminal")
           .map((t) => (
@@ -178,10 +179,20 @@ function App() {
             </div>
           ))}
 
+        {/* Dual-Pane File Manager (Persistent in DOM to maintain SSH connection & active transfers across tab switches) */}
+        <div
+          className={`w-full h-full absolute inset-0 ${
+            activeTabId === "file-transfer" ? "block" : "hidden pointer-events-none"
+          }`}
+        >
+          <FileManagerSplitView onNavigateToHosts={() => setActiveTabId("home")} />
+        </div>
+
+        {/* Dynamic Non-Persistent Views (New Tab & Home Dashboard) */}
         {(() => {
           const currentTab = tabs.find((t) => t.id === activeTabId);
 
-          if (currentTab?.type === "terminal") {
+          if (currentTab?.type === "terminal" || activeTabId === "file-transfer") {
             return null;
           }
 
@@ -223,19 +234,6 @@ function App() {
 
           if (activeTabId === "home") {
             return <DashboardView onConnectHost={handleConnectHost} />;
-          }
-
-          if (activeTabId === "file-transfer") {
-            return (
-              <div className="flex h-full w-full bg-background overflow-hidden">
-                <div className="w-1/2 h-full border-r border-border/60 flex flex-col">
-                  <LeftFileManager />
-                </div>
-                <div className="w-1/2 h-full flex flex-col items-center justify-center text-muted-foreground text-xs">
-                  {/* Reserved for future right pane */}
-                </div>
-              </div>
-            );
           }
 
           return null;
