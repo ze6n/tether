@@ -10,6 +10,7 @@ import {
   ContextMenuShortcut,
 } from "ui";
 import { Tab } from "../types";
+import { OsIcon } from "./OsIcon";
 
 export const TerminalBadge: React.FC<{ size?: number }> = ({ size = 16 }) => (
   <div
@@ -121,10 +122,14 @@ export const TabItem = React.forwardRef<HTMLDivElement, TabItemProps>(
             }}
             className="flex items-center justify-between w-full h-full min-w-0"
           >
-            {/* Left: Terminal Icon Badge and Tab Title / Input */}
+            {/* Left: Terminal Icon Badge / OS Badge and Tab Title / Input */}
             <div className="flex items-center gap-2 min-w-0 flex-1 mr-1">
-              <div className="shrink-0">
-                <TerminalBadge size={16} />
+              <div className="shrink-0 flex items-center justify-center">
+                {tab.osName ? (
+                  <OsIcon os={tab.osName} size="xs" />
+                ) : (
+                  <TerminalBadge size={16} />
+                )}
               </div>
               {isEditing ? (
                 <input
