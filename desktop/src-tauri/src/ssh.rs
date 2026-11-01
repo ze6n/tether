@@ -7,7 +7,7 @@ use russh::keys::key::PrivateKeyWithHashAlg;
 use russh::keys::{decode_secret_key, PublicKeyOrCertificate};
 use russh::{ChannelMsg, Pty};
 use rusqlite::params;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::mpsc;
 
 use crate::db::DbState;
@@ -80,7 +80,9 @@ impl SshSessionManager {
     }
 }
 
-struct ClientHandler;
+pub struct ClientHandler {
+    pub remote_banner: Arc<Mutex<Option<String>>>,
+}
 
 impl Handler for ClientHandler {
     type Error = russh::Error;
@@ -91,6 +93,35 @@ impl Handler for ClientHandler {
     ) -> Result<bool, Self::Error> {
         // Accept host key (standard client behavior matching OpenSSH / Termius prompt acceptance)
         Ok(true)
+    }
+
+    async fn kex_done(
+        &mut self,
+        _shared_secret: Option<&[u8]>,
+        _names: &russh::Names,
+        session: &mut russh::client::Session,
+    ) -> Result<(), Self::Error> {
+        let banner = String::from_utf8_lossy(session.remote_sshid()).to_string();
+        if let Ok(mut lock) = self.remote_banner.lock() {
+            *lock = Some(banner);
+        }
+        Ok(())
+    }
+
+    async fn auth_banner(
+        &mut self,
+        banner: &str,
+        _session: &mut russh::client::Session,
+    ) -> Result<(), Self::Error> {
+        if let Ok(mut lock) = self.remote_banner.lock() {
+            if let Some(existing) = lock.as_mut() {
+                existing.push(' ');
+                existing.push_str(banner);
+            } else {
+                *lock = Some(banner.to_string());
+            }
+        }
+        Ok(())
     }
 }
 
@@ -120,7 +151,7 @@ pub async fn spawn_ssh_session(
     }
 
     // 1. Fetch host details from SQLite
-    let (hostname, port, username, password, key_id) = {
+    let (hostname, port, username, password, key_id, mut existing_os) = {
         let conn = db
             .0
             .lock()
@@ -128,7 +159,7 @@ pub async fn spawn_ssh_session(
 
         let mut stmt = conn
             .prepare(
-                "SELECT hostname_encrypted, port, username_encrypted, password_encrypted, key_id 
+                "SELECT hostname_encrypted, port, username_encrypted, password_encrypted, key_id, os_name 
                  FROM hosts WHERE id = ?1",
             )
             .map_err(|e| format!("Failed to prepare host lookup query: {}", e))?;
@@ -140,7 +171,8 @@ pub async fn spawn_ssh_session(
                 let user_enc: Option<Vec<u8>> = row.get(2)?;
                 let pass_enc: Option<Vec<u8>> = row.get(3)?;
                 let key_id: Option<String> = row.get(4)?;
-                Ok((host_enc, port, user_enc, pass_enc, key_id))
+                let os_name: Option<String> = row.get(5)?;
+                Ok((host_enc, port, user_enc, pass_enc, key_id, os_name))
             })
             .map_err(|e| format!("Host '{}' not found in database: {}", host_id, e))?;
 
@@ -162,8 +194,20 @@ pub async fn spawn_ssh_session(
             None
         };
 
-        (host, row.1, user, pass, row.4)
+        (host, row.1, user, pass, row.4, row.5)
     };
+
+    // If host already has an OS detected, notify frontend right away
+    if let Some(ref os) = existing_os {
+        let _ = app.emit(
+            "host-os-detected",
+            serde_json::json!({
+                "hostId": host_id,
+                "osName": os,
+                "tabId": id,
+            }),
+        );
+    }
 
     // 2. Fetch and decode private key if key_id is set
     let maybe_keypair = if let Some(ref kid) = key_id {
@@ -217,7 +261,11 @@ pub async fn spawn_ssh_session(
     };
 
     let addrs = format!("{}:{}", hostname, port);
-    let mut session = match client::connect(Arc::new(config), addrs.as_str(), ClientHandler).await {
+    let remote_banner = Arc::new(Mutex::new(None));
+    let handler = ClientHandler {
+        remote_banner: remote_banner.clone(),
+    };
+    let mut session = match client::connect(Arc::new(config), addrs.as_str(), handler).await {
         Ok(s) => s,
         Err(e) => {
             let err_msg = format!("Connection to {}:{} failed: {}", hostname, port, e);
@@ -225,6 +273,34 @@ pub async fn spawn_ssh_session(
             return Err(err_msg);
         }
     };
+
+    // Method 1: Check SSH Banner (Software Version) if OS not yet known
+    if existing_os.is_none() {
+        let banner_str = remote_banner
+            .lock()
+            .ok()
+            .and_then(|b| b.clone())
+            .unwrap_or_default();
+        println!("[SSH] Remote software version / banner: {}", banner_str);
+        if let Some(banner_os) = crate::os_detector::detect_from_banner(&banner_str) {
+            println!("[SSH] Identified OS from banner: {}", banner_os);
+            existing_os = Some(banner_os.to_string());
+            if let Ok(conn) = db.0.lock() {
+                let _ = conn.execute(
+                    "UPDATE hosts SET os_name = ?1 WHERE id = ?2",
+                    params![banner_os, host_id],
+                );
+            }
+            let _ = app.emit(
+                "host-os-detected",
+                serde_json::json!({
+                    "hostId": host_id,
+                    "osName": banner_os,
+                    "tabId": id,
+                }),
+            );
+        }
+    }
 
     // 4. Authenticate using Key or Password
     let mut authenticated = false;
@@ -305,6 +381,37 @@ pub async fn spawn_ssh_session(
         .map_err(|e| format!("Failed to request shell: {}", e))?;
 
     println!("[SSH] Remote shell started for session {}", id);
+
+    // Method 2: Active remote probe via background exec channel if OS is still unresolved
+    if existing_os.is_none() {
+        let bg_app = app.clone();
+        let bg_host_id = host_id.clone();
+        let bg_tab_id = id.clone();
+        tokio::spawn(async move {
+            println!("[SSH] Launching active background OS probe for host '{}'", bg_host_id);
+            if let Some(detected_os) = crate::os_detector::detect_os_via_exec(&session).await {
+                println!("[SSH] Active probe detected OS: '{}' for host '{}'", detected_os, bg_host_id);
+                if let Some(db_state) = bg_app.try_state::<crate::db::DbState>() {
+                    if let Ok(conn) = db_state.0.lock() {
+                        let _ = conn.execute(
+                            "UPDATE hosts SET os_name = ?1 WHERE id = ?2",
+                            rusqlite::params![detected_os, bg_host_id],
+                        );
+                    }
+                }
+                let _ = bg_app.emit(
+                    "host-os-detected",
+                    serde_json::json!({
+                        "hostId": bg_host_id,
+                        "osName": detected_os,
+                        "tabId": bg_tab_id,
+                    }),
+                );
+            } else {
+                println!("[SSH] Active OS probe completed with no specific match for host '{}'", bg_host_id);
+            }
+        });
+    }
 
     // 6. Setup channel communication channels
     let (tx, mut rx) = mpsc::unbounded_channel::<SshCommand>();

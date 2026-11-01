@@ -1,6 +1,7 @@
 pub mod fs_local;
 pub mod crypto;
 pub mod db;
+pub mod os_detector;
 pub mod pty;
 pub mod sftp;
 pub mod ssh;
@@ -442,6 +443,7 @@ pub fn run() {
             vault::delete_key,
             vault::get_hosts,
             vault::save_host,
+            vault::update_host_os,
             vault::delete_host,
             fs_local::fs_list_directory,
             sftp::sftp_connect,
