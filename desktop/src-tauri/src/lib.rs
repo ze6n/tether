@@ -414,9 +414,13 @@ pub fn run() {
                     setup_window_fullscreen_listeners(&window);
                 }
 
-                #[cfg(target_os = "windows")]
+                #[cfg(any(target_os = "windows", target_os = "linux"))]
                 {
                     let _ = window.set_decorations(false);
+                }
+
+                #[cfg(target_os = "windows")]
+                {
                     use window_vibrancy::apply_mica;
                     let _ = apply_mica(&window, Some(true));
                 }
