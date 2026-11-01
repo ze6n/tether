@@ -15,7 +15,7 @@ const PREFERRED_INACTIVE = 130;
 const MIN_ACTIVE = 100;
 const MIN_INACTIVE = 68;
 const TAB_GAP = 6;
-const PLUS_BUTTON_WIDTH = 30;
+const PLUS_BUTTON_WIDTH = 28;
 const PLUS_GAP = 6;
 const MIN_DRAG_BUFFER = 8; // Minimal buffer to allow tabs to use full titlebar width
 const FIXED_DEFAULT_TABS_WIDTH = 205; // Home tab + File Transfer tab + gaps + divider
@@ -208,7 +208,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   return (
     <header
       ref={headerRef}
-      className={`custom-titlebar flex items-center h-[48px] relative select-none pl-3 ${
+      className={`custom-titlebar flex items-center h-[40px] relative select-none pl-3 ${
         isMac ? "pr-3" : "pr-0"
       }`}
       data-tauri-drag-region="deep"
@@ -250,7 +250,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           title="Home"
           onClick={() => onSelectTab("home")}
           className={`
-            group h-[30px] flex items-center gap-1.5 px-2.5 rounded-lg select-none cursor-pointer shrink-0 transition-colors duration-150 text-xs font-medium
+            group h-[28px] flex items-center gap-1.5 px-2.5 rounded-lg select-none cursor-pointer shrink-0 transition-colors duration-150 text-xs font-medium
             ${
               activeTabId === "home"
                 ? "bg-white/[0.10] border border-white/[0.08] shadow-sm text-white"
@@ -271,7 +271,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           title="File Transfer"
           onClick={() => onSelectTab("file-transfer")}
           className={`
-            group h-[30px] flex items-center gap-1.5 px-2.5 rounded-lg select-none cursor-pointer shrink-0 transition-colors duration-150 text-xs font-medium
+            group h-[28px] flex items-center gap-1.5 px-2.5 rounded-lg select-none cursor-pointer shrink-0 transition-colors duration-150 text-xs font-medium
             ${
               activeTabId === "file-transfer"
                 ? "bg-white/[0.10] border border-white/[0.08] shadow-sm text-white"
@@ -286,7 +286,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       </div>
 
       {/* Subtle Vertical Divider: perfectly centered with equal 6px spacing on both sides */}
-      <div className="h-4 w-[1px] bg-white/10 mx-1.5 shrink-0" aria-hidden="true" />
+      <div className="h-3.5 w-[1px] bg-white/10 mx-1.5 shrink-0" aria-hidden="true" />
 
       {/* 3. Session Tabs with Dynamic Shrink & Horizontal Scroll */}
       <div className="flex items-center min-w-0 max-w-full">
@@ -357,12 +357,12 @@ export const TitleBar: React.FC<TitleBarProps> = ({
             damping: 32,
             mass: 0.8,
           }}
-          className={`w-[30px] h-[30px] flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/[0.08] rounded-lg transition-colors cursor-pointer shrink-0 ${
+          className={`w-[28px] h-[28px] flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/[0.08] rounded-lg transition-colors cursor-pointer shrink-0 ${
             tabs.length > 0 ? "ml-1.5" : ""
           }`}
           style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
         >
-          <Plus size={16} strokeWidth={2.2} />
+          <Plus size={15} strokeWidth={2.2} />
         </motion.button>
       </div>
 
