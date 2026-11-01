@@ -47,6 +47,7 @@ pub fn init_db(app_handle: &tauri::AppHandle) -> Result<DbState, Box<dyn std::er
             username_encrypted BLOB,
             password_encrypted BLOB,
             key_id TEXT,
+            os_name TEXT,
             created_at INTEGER NOT NULL,
             updated_at INTEGER NOT NULL,
             FOREIGN KEY(key_id) REFERENCES keys(id) ON DELETE SET NULL
@@ -54,6 +55,9 @@ pub fn init_db(app_handle: &tauri::AppHandle) -> Result<DbState, Box<dyn std::er
         "#,
     )
     .map_err(|e| format!("Failed to initialize database schema: {}", e))?;
+
+    // Migration: ensure os_name column exists if database was created previously
+    let _ = conn.execute("ALTER TABLE hosts ADD COLUMN os_name TEXT", []);
 
     println!("[db] Initialized SQLite tables at {:?}", db_path);
 

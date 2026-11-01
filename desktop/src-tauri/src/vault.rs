@@ -37,6 +37,8 @@ pub struct StoredHostDto {
     pub password: Option<String>,
     #[serde(rename = "keyId")]
     pub key_id: Option<String>,
+    #[serde(rename = "osName")]
+    pub os_name: Option<String>,
     #[serde(rename = "createdAt")]
     pub created_at: i64,
 }
@@ -51,6 +53,8 @@ pub struct SaveHostPayload {
     pub password: Option<String>,
     #[serde(rename = "keyId")]
     pub key_id: Option<String>,
+    #[serde(rename = "osName")]
+    pub os_name: Option<String>,
 }
 
 fn now_millis() -> i64 {
@@ -219,7 +223,7 @@ pub fn get_hosts(
     let mut stmt = conn
         .prepare(
             r#"
-            SELECT id, label, port, hostname_encrypted, username_encrypted, password_encrypted, key_id, created_at
+            SELECT id, label, port, hostname_encrypted, username_encrypted, password_encrypted, key_id, os_name, created_at
             FROM hosts
             ORDER BY created_at DESC
             "#,
@@ -236,14 +240,15 @@ pub fn get_hosts(
                 row.get::<_, Option<Vec<u8>>>(4)?,
                 row.get::<_, Option<Vec<u8>>>(5)?,
                 row.get::<_, Option<String>>(6)?,
-                row.get::<_, i64>(7)?,
+                row.get::<_, Option<String>>(7)?,
+                row.get::<_, i64>(8)?,
             ))
         })
         .map_err(|e| format!("Query failed: {}", e))?;
 
     let mut list = Vec::new();
     for row in rows {
-        if let Ok((id, label, port, host_blob, user_blob, pass_blob, key_id, created_at)) = row {
+        if let Ok((id, label, port, host_blob, user_blob, pass_blob, key_id, os_name, created_at)) = row {
             let ip = vault
                 .0
                 .decrypt(&host_blob)
@@ -276,6 +281,7 @@ pub fn get_hosts(
                 username,
                 password,
                 key_id,
+                os_name,
                 created_at,
             });
         }
@@ -323,8 +329,8 @@ pub fn save_host(
 
     conn.execute(
         r#"
-        INSERT INTO hosts (id, label, port, hostname_encrypted, username_encrypted, password_encrypted, key_id, created_at, updated_at)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+        INSERT INTO hosts (id, label, port, hostname_encrypted, username_encrypted, password_encrypted, key_id, os_name, created_at, updated_at)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
         ON CONFLICT(id) DO UPDATE SET
             label = excluded.label,
             port = excluded.port,
@@ -332,6 +338,7 @@ pub fn save_host(
             username_encrypted = excluded.username_encrypted,
             password_encrypted = excluded.password_encrypted,
             key_id = excluded.key_id,
+            os_name = COALESCE(excluded.os_name, hosts.os_name),
             updated_at = excluded.updated_at
         "#,
         params![
@@ -342,11 +349,22 @@ pub fn save_host(
             username_encrypted,
             password_encrypted,
             payload.key_id,
+            payload.os_name,
             created_at,
             now
         ],
     )
     .map_err(|e| format!("Failed to save host: {}", e))?;
+
+    // Fetch existing or newly assigned os_name
+    let resolved_os: Option<String> = conn
+        .query_row(
+            "SELECT os_name FROM hosts WHERE id = ?1",
+            params![host_id],
+            |row| row.get(0),
+        )
+        .ok()
+        .flatten();
 
     Ok(StoredHostDto {
         id: host_id,
@@ -356,8 +374,29 @@ pub fn save_host(
         username: payload.username,
         password: payload.password,
         key_id: payload.key_id,
+        os_name: resolved_os,
         created_at,
     })
+}
+
+#[tauri::command]
+pub fn update_host_os(
+    db: State<'_, DbState>,
+    host_id: String,
+    os_name: String,
+) -> Result<(), String> {
+    let conn = db
+        .0
+        .lock()
+        .map_err(|e| format!("Failed to lock DB: {}", e))?;
+
+    conn.execute(
+        "UPDATE hosts SET os_name = ?1, updated_at = ?2 WHERE id = ?3",
+        params![os_name, now_millis(), host_id],
+    )
+    .map_err(|e| format!("Failed to update host OS: {}", e))?;
+
+    Ok(())
 }
 
 #[tauri::command]
