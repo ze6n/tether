@@ -74,7 +74,7 @@ fn center_traffic_lights(window: &tauri::WebviewWindow) {
                     let container: *mut AnyObject = msg_send![superview, superview];
                     if !container.is_null() {
                         let win_frame: NSRect = msg_send![ns_win, frame];
-                        let titlebar_height: f64 = 48.0;
+                        let titlebar_height: f64 = 40.0;
                         let mut container_frame: NSRect = msg_send![container, frame];
                         container_frame.size.height = titlebar_height;
                         container_frame.origin.y = win_frame.size.height - titlebar_height;

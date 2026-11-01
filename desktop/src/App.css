@@ -123,11 +123,11 @@ body,
   box-sizing: border-box;
 }
 
-/* Custom Title Bar: 48px height, 80% Taupe sidebar color / 20% translucent with AppKit vibrancy */
+/* Custom Title Bar: 40px height, 80% Taupe sidebar color / 20% translucent with AppKit vibrancy */
 .custom-titlebar {
   -webkit-app-region: drag;
-  height: 48px;
-  min-height: 48px;
+  height: 40px;
+  min-height: 40px;
   display: flex;
   align-items: center;
   padding: 0;

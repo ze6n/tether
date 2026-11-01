@@ -102,7 +102,7 @@ export const TabItem = React.forwardRef<HTMLDivElement, TabItemProps>(
             }
           }}
           className={`
-            group relative h-[30px] flex items-center justify-between select-none cursor-pointer rounded-lg shrink-0 overflow-hidden
+            group relative h-[28px] flex items-center justify-between select-none cursor-pointer rounded-lg shrink-0 overflow-hidden
             px-2 transition-colors duration-150
             ${
               isActive
