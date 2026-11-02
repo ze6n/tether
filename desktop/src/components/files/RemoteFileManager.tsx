@@ -4,7 +4,8 @@ import { RemoteDirectoryListing, RemoteFileItem, StoredHost } from "../../types"
 import { Breadcrumbs } from "./Breadcrumbs";
 import { FinderListView } from "./FinderListView";
 import { RemoteHostPicker } from "./RemoteHostPicker";
-import { Server, Unplug, ArrowLeftRight } from "lucide-react";
+import { OsIcon } from "../OsIcon";
+import { Unplug, ArrowLeftRight } from "lucide-react";
 import { getDragSession, clearDragSession, DragItemDescriptor } from "./dragStore";
 
 interface RemoteFileManagerProps {
@@ -183,7 +184,7 @@ export const RemoteFileManager: React.FC<RemoteFileManagerProps> = ({
       <div className="flex items-center justify-between px-3 py-1.5 bg-card/60 border-b border-border/70 flex-shrink-0 text-xs">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse flex-shrink-0" />
-          <Server className="w-3.5 h-3.5 text-primary flex-shrink-0" />
+          <OsIcon os={connectedHost.osName} size="xs" />
           <span className="font-semibold text-foreground truncate">
             {connectedHost.label || "Remote Server"}
           </span>

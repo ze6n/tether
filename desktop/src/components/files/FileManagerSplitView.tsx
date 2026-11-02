@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { StoredHost, TransferProgressPayload, TransferQueueItem } from "../../types";
+import { StoredHost, TransferProgressPayload, TransferQueueItem, HostOsDetectedPayload } from "../../types";
 import { LeftFileManager } from "./LeftFileManager";
 import { RemoteFileManager } from "./RemoteFileManager";
 import { TransferPill } from "./TransferPill";
@@ -92,8 +92,21 @@ export const FileManagerSplitView: React.FC<FileManagerSplitViewProps> = ({
       }
     );
 
+    const unlistenOsPromise = listen<HostOsDetectedPayload>(
+      "host-os-detected",
+      (event) => {
+        const { hostId, osName } = event.payload;
+        if (hostId && osName) {
+          setConnectedHost((prev) =>
+            prev && prev.id === hostId ? { ...prev, osName } : prev
+          );
+        }
+      }
+    );
+
     return () => {
       unlistenPromise.then((fn) => fn());
+      unlistenOsPromise.then((fn) => fn());
     };
   }, []);
 
