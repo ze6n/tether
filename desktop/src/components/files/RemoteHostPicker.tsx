@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { StoredHost } from "../../types";
+import { listen } from "@tauri-apps/api/event";
+import { StoredHost, HostOsDetectedPayload } from "../../types";
+import { OsIcon } from "../OsIcon";
 import { Search, Server, ArrowRight, RefreshCw } from "lucide-react";
 
 interface RemoteHostPickerProps {
@@ -33,6 +35,22 @@ export const RemoteHostPicker: React.FC<RemoteHostPickerProps> = ({
 
   useEffect(() => {
     loadHosts();
+
+    const unlistenPromise = listen<HostOsDetectedPayload>(
+      "host-os-detected",
+      (event) => {
+        const { hostId, osName } = event.payload;
+        if (hostId && osName) {
+          setHosts((prev) =>
+            prev.map((h) => (h.id === hostId ? { ...h, osName } : h))
+          );
+        }
+      }
+    );
+
+    return () => {
+      unlistenPromise.then((fn) => fn());
+    };
   }, []);
 
   const filteredHosts = hosts.filter((h) => {
@@ -116,9 +134,7 @@ export const RemoteHostPicker: React.FC<RemoteHostPickerProps> = ({
                 className="flex items-center justify-between p-3 rounded-lg border border-border/50 bg-card/40 hover:bg-muted/30 hover:border-border transition-all duration-150 group"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-8 h-8 rounded-md bg-primary/10 border border-primary/20 flex items-center justify-center text-primary flex-shrink-0">
-                    <Server className="w-4 h-4" />
-                  </div>
+                  <OsIcon os={host.osName} size="md" className="shadow-xs shrink-0" />
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-semibold text-foreground truncate">
