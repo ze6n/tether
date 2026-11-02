@@ -55,15 +55,25 @@ fn set_traffic_lights_alpha(window: &tauri::WebviewWindow, alpha: f64) {
 }
 
 #[cfg(target_os = "macos")]
-fn center_traffic_lights(window: &tauri::WebviewWindow) {
-    if window.is_fullscreen().unwrap_or(false) {
-        return;
+fn is_ns_window_fullscreen(ns_win: *const objc2::runtime::AnyObject) -> bool {
+    use objc2::msg_send;
+    unsafe {
+        let style_mask: usize = msg_send![ns_win, styleMask];
+        // NSWindowStyleMaskFullScreen = 1 << 14
+        (style_mask & (1 << 14)) != 0
     }
+}
+
+#[cfg(target_os = "macos")]
+fn center_traffic_lights(window: &tauri::WebviewWindow) {
     if let Ok(ns_win) = window.ns_window() {
         use objc2::msg_send;
         use objc2::runtime::AnyObject;
         use objc2_foundation::NSRect;
         let ns_win = ns_win as *const AnyObject;
+        if is_ns_window_fullscreen(ns_win) {
+            return;
+        }
         unsafe {
             let close: *mut AnyObject = msg_send![ns_win, standardWindowButton: 0];
             let miniaturize: *mut AnyObject = msg_send![ns_win, standardWindowButton: 1];
@@ -113,8 +123,11 @@ fn show_traffic_lights(window: tauri::WebviewWindow) {
     {
         let win = window.clone();
         let _ = window.run_on_main_thread(move || {
-            if !win.is_fullscreen().unwrap_or(false) {
-                center_traffic_lights(&win);
+            if let Ok(ns_win) = win.ns_window() {
+                let ns_win = ns_win as *const objc2::runtime::AnyObject;
+                if !is_ns_window_fullscreen(ns_win) {
+                    center_traffic_lights(&win);
+                }
             }
             set_traffic_lights_hidden(&win, false);
             set_traffic_lights_alpha(&win, 1.0);
@@ -308,10 +321,15 @@ fn setup_window_fullscreen_listeners(window: &tauri::WebviewWindow) {
         let w_resize = window.clone();
         let trans_resize = in_transition.clone();
         let block_resize = RcBlock::new(move |_note: NonNull<objc2_foundation::NSNotification>| {
-            if !trans_resize.load(Ordering::SeqCst) && !w_resize.is_fullscreen().unwrap_or(false) {
-                center_traffic_lights(&w_resize);
-                set_traffic_lights_hidden(&w_resize, false);
-                set_traffic_lights_alpha(&w_resize, 1.0);
+            if !trans_resize.load(Ordering::SeqCst) {
+                if let Ok(ns_win) = w_resize.ns_window() {
+                    let ns_win = ns_win as *const objc2::runtime::AnyObject;
+                    if !is_ns_window_fullscreen(ns_win) {
+                        center_traffic_lights(&w_resize);
+                        set_traffic_lights_hidden(&w_resize, false);
+                        set_traffic_lights_alpha(&w_resize, 1.0);
+                    }
+                }
             }
         }); 
         unsafe {
@@ -408,7 +426,11 @@ pub fn run() {
                         }
                     });
 
-                    let is_fs = window.is_fullscreen().unwrap_or(false);
+                    let is_fs = if let Ok(ns_win) = window.ns_window() {
+                        is_ns_window_fullscreen(ns_win as *const objc2::runtime::AnyObject)
+                    } else {
+                        false
+                    };
                     set_window_fullscreen_backdrop(&window, is_fs);
                     set_window_layer_styling(&window, is_fs);
 
