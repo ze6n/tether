@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 const appWindow = getCurrentWindow();
 
 export const WindowControls: React.FC = () => {
   const [isMaximized, setIsMaximized] = useState(false);
+  const isTogglingRef = useRef(false);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -47,12 +48,18 @@ export const WindowControls: React.FC = () => {
 
   const handleToggleMaximize = async (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (isTogglingRef.current) return;
+    isTogglingRef.current = true;
     try {
       await appWindow.toggleMaximize();
       const maximized = await appWindow.isMaximized();
       setIsMaximized(maximized);
     } catch (err) {
       console.error("Failed to toggle maximize window:", err);
+    } finally {
+      setTimeout(() => {
+        isTogglingRef.current = false;
+      }, 200);
     }
   };
 

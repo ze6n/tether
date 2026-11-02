@@ -125,7 +125,6 @@ body,
 
 /* Custom Title Bar: 40px height, 80% Taupe sidebar color / 20% translucent with AppKit vibrancy */
 .custom-titlebar {
-  -webkit-app-region: drag;
   height: 40px;
   min-height: 40px;
   display: flex;

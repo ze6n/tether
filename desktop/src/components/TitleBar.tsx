@@ -163,7 +163,37 @@ export const TitleBar: React.FC<TitleBarProps> = ({
     }
   };
 
-  const handleMouseDown = async (e: React.MouseEvent<HTMLElement>) => {
+  const isTogglingRef = useRef(false);
+  const dragTrackingRef = useRef<{
+    startX: number;
+    startY: number;
+    cleanup?: () => void;
+  } | null>(null);
+
+  // Clean up any active window drag tracking listeners on unmount
+  useEffect(() => {
+    return () => {
+      dragTrackingRef.current?.cleanup?.();
+    };
+  }, []);
+
+  const toggleMaximizeSafely = async () => {
+    if (isTogglingRef.current) return;
+    isTogglingRef.current = true;
+    try {
+      await appWindow.toggleMaximize();
+    } catch (err) {
+      console.error("Failed to toggle maximize:", err);
+    } finally {
+      setTimeout(() => {
+        isTogglingRef.current = false;
+      }, 200);
+    }
+  };
+
+  const DRAG_THRESHOLD = 5;
+
+  const handleMouseDown = (e: React.MouseEvent<HTMLElement>) => {
     if (e.button !== 0) return;
 
     const target = e.target as HTMLElement | null;
@@ -178,14 +208,45 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       }
     }
 
-    try {
-      await appWindow.startDragging();
-    } catch (err) {
-      console.error("Failed to start dragging:", err);
+    // Double-click fast path (detail === 2): cancel any pending drag tracking and toggle maximize immediately
+    if (e.detail === 2) {
+      dragTrackingRef.current?.cleanup?.();
+      toggleMaximizeSafely();
+      return;
     }
+
+    dragTrackingRef.current?.cleanup?.();
+
+    const startX = e.clientX;
+    const startY = e.clientY;
+
+    const onMouseMove = (moveEvent: MouseEvent) => {
+      const deltaX = moveEvent.clientX - startX;
+      const deltaY = moveEvent.clientY - startY;
+      if (Math.hypot(deltaX, deltaY) >= DRAG_THRESHOLD) {
+        cleanup();
+        appWindow.startDragging().catch((err) => {
+          console.error("Failed to start dragging:", err);
+        });
+      }
+    };
+
+    const onMouseUp = () => {
+      cleanup();
+    };
+
+    const cleanup = () => {
+      window.removeEventListener("mousemove", onMouseMove);
+      window.removeEventListener("mouseup", onMouseUp);
+      dragTrackingRef.current = null;
+    };
+
+    dragTrackingRef.current = { startX, startY, cleanup };
+    window.addEventListener("mousemove", onMouseMove);
+    window.addEventListener("mouseup", onMouseUp);
   };
 
-  const handleDoubleClick = async (e: React.MouseEvent<HTMLElement>) => {
+  const handleDoubleClick = (e: React.MouseEvent<HTMLElement>) => {
     const target = e.target as HTMLElement | null;
     if (target?.closest('[data-no-drag="true"], button, [role="tab"]')) {
       return;
@@ -198,11 +259,8 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       }
     }
 
-    try {
-      await appWindow.toggleMaximize();
-    } catch (err) {
-      console.error("Failed to toggle maximize:", err);
-    }
+    dragTrackingRef.current?.cleanup?.();
+    toggleMaximizeSafely();
   };
 
   return (
@@ -211,11 +269,9 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       className={`custom-titlebar flex items-center h-[40px] relative select-none pl-3 ${
         isMac ? "pr-3" : "pr-0"
       }`}
-      data-tauri-drag-region="deep"
       onMouseDown={handleMouseDown}
       onDoubleClick={handleDoubleClick}
       style={{
-        WebkitAppRegion: "drag",
         paddingLeft: 12,
         paddingRight: isMac ? 12 : 0,
       } as React.CSSProperties}
@@ -367,11 +423,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       </div>
 
       {/* 4. Window Drag Region on the remaining right side */}
-      <div
-        className="flex-1 min-w-[8px] h-full"
-        data-tauri-drag-region="deep"
-        style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
-      />
+      <div className="flex-1 min-w-[8px] h-full" />
 
 
       {/* 6. Window Controls (Windows / non-macOS) */}
