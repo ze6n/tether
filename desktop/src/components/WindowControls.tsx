@@ -101,6 +101,7 @@ export const WindowControls: React.FC = () => {
 
       {/* Maximize / Restore */}
       <button
+        id="titlebar-maximize"
         type="button"
         title={isMaximized ? "Restore" : "Maximize"}
         aria-label={isMaximized ? "Restore" : "Maximize"}

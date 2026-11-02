@@ -348,6 +348,11 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .plugin(
+            tauri_plugin_snap_layout::init()
+                .button_id("titlebar-maximize")
+                .build(),
+        )
         .manage(pty::PtyManager::new())
         .manage(ssh::SshSessionManager::new())
         .manage(sftp::SftpManager::new())
