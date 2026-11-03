@@ -62,16 +62,28 @@ impl SftpManager {
     }
 }
 
-struct SftpClientHandler;
+struct SftpClientHandler {
+    pub app: AppHandle,
+    pub host_id: String,
+    pub hostname: String,
+    pub port: u16,
+}
 
 impl Handler for SftpClientHandler {
     type Error = russh::Error;
 
     async fn check_server_key(
         &mut self,
-        _server_public_key: &PublicKeyOrCertificate,
+        server_public_key: &PublicKeyOrCertificate,
     ) -> Result<bool, Self::Error> {
-        Ok(true)
+        crate::host_verification::verify_server_key(
+            &self.app,
+            &format!("sftp-{}", self.host_id),
+            &self.hostname,
+            self.port,
+            server_public_key,
+        )
+        .await
     }
 }
 
@@ -107,6 +119,7 @@ pub struct SftpConnectResult {
 
 #[tauri::command]
 pub async fn sftp_connect(
+    app: AppHandle,
     sftp_manager: State<'_, SftpManager>,
     db: State<'_, DbState>,
     vault: State<'_, VaultState>,
@@ -202,7 +215,13 @@ pub async fn sftp_connect(
     };
 
     let addrs = format!("{}:{}", hostname, port);
-    let mut session = match client::connect(Arc::new(config), addrs.as_str(), SftpClientHandler).await {
+    let handler = SftpClientHandler {
+        app: app.clone(),
+        host_id: host_id.clone(),
+        hostname: hostname.clone(),
+        port,
+    };
+    let mut session = match client::connect(Arc::new(config), addrs.as_str(), handler).await {
         Ok(s) => s,
         Err(e) => return Err(format!("Connection to {}:{} failed: {}", hostname, port, e)),
     };
