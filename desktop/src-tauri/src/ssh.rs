@@ -81,6 +81,10 @@ impl SshSessionManager {
 }
 
 pub struct ClientHandler {
+    pub app: AppHandle,
+    pub tab_id: String,
+    pub hostname: String,
+    pub port: u16,
     pub remote_banner: Arc<Mutex<Option<String>>>,
 }
 
@@ -89,10 +93,16 @@ impl Handler for ClientHandler {
 
     async fn check_server_key(
         &mut self,
-        _server_public_key: &PublicKeyOrCertificate,
+        server_public_key: &PublicKeyOrCertificate,
     ) -> Result<bool, Self::Error> {
-        // Accept host key (standard client behavior matching OpenSSH / Termius prompt acceptance)
-        Ok(true)
+        crate::host_verification::verify_server_key(
+            &self.app,
+            &self.tab_id,
+            &self.hostname,
+            self.port,
+            server_public_key,
+        )
+        .await
     }
 
     async fn kex_done(
@@ -263,6 +273,10 @@ pub async fn spawn_ssh_session(
     let addrs = format!("{}:{}", hostname, port);
     let remote_banner = Arc::new(Mutex::new(None));
     let handler = ClientHandler {
+        app: app.clone(),
+        tab_id: id.clone(),
+        hostname: hostname.clone(),
+        port,
         remote_banner: remote_banner.clone(),
     };
     let mut session = match client::connect(Arc::new(config), addrs.as_str(), handler).await {

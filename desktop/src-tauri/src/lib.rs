@@ -1,6 +1,7 @@
 pub mod fs_local;
 pub mod crypto;
 pub mod db;
+pub mod host_verification;
 pub mod os_detector;
 pub mod pty;
 pub mod sftp;
@@ -358,6 +359,7 @@ pub fn run() {
         .manage(sftp::SftpManager::new())
         .manage(vault::VaultState(crypto::VaultKeyManager::new()))
         .manage(fs_local::FsLocalState::default())
+        .manage(host_verification::HostVerificationManager::new())
         .setup(|app| {
             use tauri::Manager;
 
@@ -472,6 +474,11 @@ pub fn run() {
             vault::save_host,
             vault::update_host_os,
             vault::delete_host,
+            vault::get_known_hosts,
+            vault::save_known_host,
+            vault::delete_known_host,
+            vault::clear_known_hosts,
+            host_verification::respond_host_verification,
             fs_local::fs_list_directory,
             sftp::sftp_connect,
             sftp::sftp_disconnect,
