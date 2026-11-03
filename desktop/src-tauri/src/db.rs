@@ -52,6 +52,17 @@ pub fn init_db(app_handle: &tauri::AppHandle) -> Result<DbState, Box<dyn std::er
             updated_at INTEGER NOT NULL,
             FOREIGN KEY(key_id) REFERENCES keys(id) ON DELETE SET NULL
         );
+
+        CREATE TABLE IF NOT EXISTS known_hosts (
+            id TEXT PRIMARY KEY,
+            hostname_encrypted BLOB NOT NULL,
+            port INTEGER NOT NULL DEFAULT 22,
+            key_type TEXT NOT NULL,
+            public_key TEXT NOT NULL,
+            fingerprint TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_known_hosts_port ON known_hosts(port);
         "#,
     )
     .map_err(|e| format!("Failed to initialize database schema: {}", e))?;
