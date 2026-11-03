@@ -382,6 +382,24 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
 
     initSession();
 
+    const handleRestart = (e: Event) => {
+      const customEvent = e as CustomEvent<{ tabId: string }>;
+      if (customEvent.detail?.tabId === tabId && hostId && !isDisposed) {
+        terminal.writeln("\r\n\x1b[33m[SSH] Re-initiating connection...\x1b[0m");
+        const cols = Math.max(20, terminal.cols || 80);
+        const rows = Math.max(5, terminal.rows || 24);
+        invoke("spawn_ssh_session", {
+          id: tabId,
+          hostId,
+          cols,
+          rows,
+        }).catch((err) => {
+          terminal.writeln(`\r\n\x1b[31m[SSH Connection Error]\x1b[0m ${err}`);
+        });
+      }
+    };
+    window.addEventListener("ssh-restart-session", handleRestart);
+
     // Handle container resize
     const resizeObserver = new ResizeObserver(() => {
       if (container.clientWidth > 0 && container.clientHeight > 0) {
@@ -404,6 +422,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
       container.removeEventListener("paste", handleNativePaste, true);
       container.removeEventListener("wheel", handleWheel);
       window.removeEventListener(TERMINAL_ZOOM_EVENT, handleZoomSync);
+      window.removeEventListener("ssh-restart-session", handleRestart);
       if (unlistenOutput) unlistenOutput();
       if (unlistenExit) unlistenExit();
       terminal.dispose();

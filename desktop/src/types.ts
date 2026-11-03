@@ -115,3 +115,25 @@ export interface TransferQueueItem {
   error?: string;
   created_at: number;
 }
+
+export interface StoredKnownHost {
+  id: string;
+  hostname: string;
+  port: number;
+  keyType: string;
+  publicKey: string;
+  fingerprint: string;
+  createdAt: number;
+}
+
+export interface HostVerificationRequest {
+  verificationId: string;
+  tabId: string;
+  hostname: string;
+  port: number;
+  keyType: string;
+  fingerprint: string;
+  status: "not_found" | "mismatch";
+  previousFingerprint?: string;
+}
+
