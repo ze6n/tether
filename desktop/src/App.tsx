@@ -2,12 +2,13 @@ import React, { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Tab, StoredHost, HostOsDetectedPayload } from "./types";
+import { Tab, StoredHost, HostOsDetectedPayload, HostVerificationRequest } from "./types";
 import { TitleBar } from "./components/TitleBar";
 import { NewTabSearch } from "./components/NewTabSearch";
 import { TerminalView } from "./components/TerminalView";
 import { DashboardView } from "./components/DashboardView";
 import { FileManagerSplitView } from "./components/files/FileManagerSplitView";
+import { HostVerificationModal } from "./components/HostVerificationModal";
 import { initAutoUpdater } from "./lib/updater";
 import "./App.css";
 
@@ -17,6 +18,7 @@ function App() {
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string>("home");
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [activeVerification, setActiveVerification] = useState<HostVerificationRequest | null>(null);
 
   useEffect(() => {
     initAutoUpdater();
@@ -48,9 +50,17 @@ function App() {
       }
     );
 
+    const unlistenVerifyPromise = listen<HostVerificationRequest>(
+      "ssh-host-verify-request",
+      (event) => {
+        setActiveVerification(event.payload);
+      }
+    );
+
     return () => {
       unlistenFsPromise.then((fn) => fn());
       unlistenOsPromise.then((fn) => fn());
+      unlistenVerifyPromise.then((fn) => fn());
     };
   }, []);
 
@@ -259,6 +269,20 @@ function App() {
           return null;
         })()}
       </main>
+
+      {/* Global SSH Host Verification Dialog (TOFU & Mismatch Alert) */}
+      <HostVerificationModal
+        request={activeVerification}
+        onResolved={() => setActiveVerification(null)}
+        onStartOver={(req) => {
+          // Dispatch window event so the active terminal for this tab re-initiates connection
+          window.dispatchEvent(
+            new CustomEvent("ssh-restart-session", {
+              detail: { tabId: req.tabId },
+            })
+          );
+        }}
+      />
     </div>
   );
 }

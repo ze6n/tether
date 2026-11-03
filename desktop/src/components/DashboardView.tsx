@@ -3,6 +3,7 @@ import { SidebarProvider, SidebarInset } from "ui"
 import { AppSidebar } from "./dashboard/AppSidebar"
 import { HostsView } from "./dashboard/HostsView"
 import { KeysView } from "./dashboard/KeysView"
+import { KnownHostsView } from "./dashboard/KnownHostsView"
 import type { DashboardSection, StoredHost } from "../types"
 
 const SECTION_TITLES: Record<DashboardSection, string> = {
@@ -37,6 +38,8 @@ export function DashboardView({ onConnectHost }: DashboardViewProps) {
           <HostsView onConnectHost={onConnectHost} />
         ) : activeSection === "keys" ? (
           <KeysView />
+        ) : activeSection === "known-hosts" ? (
+          <KnownHostsView onConnectHost={onConnectHost} />
         ) : (
           <div className="flex flex-1 items-center justify-center h-full min-h-0">
             <h1 className="text-xl font-semibold tracking-tight text-muted-foreground">
