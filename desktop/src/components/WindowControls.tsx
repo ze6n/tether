@@ -9,6 +9,7 @@ export const WindowControls: React.FC = () => {
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
+    let resizeTimer: ReturnType<typeof setTimeout> | undefined;
 
     const checkMaximized = async () => {
       try {
@@ -23,7 +24,10 @@ export const WindowControls: React.FC = () => {
 
     appWindow
       .onResized(() => {
-        checkMaximized();
+        if (resizeTimer) clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          checkMaximized();
+        }, 150);
       })
       .then((fn) => {
         unlisten = fn;
@@ -33,6 +37,7 @@ export const WindowControls: React.FC = () => {
       });
 
     return () => {
+      if (resizeTimer) clearTimeout(resizeTimer);
       if (unlisten) unlisten();
     };
   }, []);
@@ -59,7 +64,7 @@ export const WindowControls: React.FC = () => {
     } finally {
       setTimeout(() => {
         isTogglingRef.current = false;
-      }, 200);
+      }, 120);
     }
   };
 
