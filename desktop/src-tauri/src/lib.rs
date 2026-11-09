@@ -88,14 +88,19 @@ fn center_traffic_lights(window: &tauri::WebviewWindow) {
                         let win_frame: NSRect = msg_send![ns_win, frame];
                         let titlebar_height: f64 = 40.0;
                         let mut container_frame: NSRect = msg_send![container, frame];
-                        container_frame.size.height = titlebar_height;
-                        container_frame.origin.y = win_frame.size.height - titlebar_height;
-                        let _: () = msg_send![container, setFrame: container_frame];
+                        let target_container_y = win_frame.size.height - titlebar_height;
+                        if (container_frame.size.height - titlebar_height).abs() > 0.1 || (container_frame.origin.y - target_container_y).abs() > 0.1 {
+                            container_frame.size.height = titlebar_height;
+                            container_frame.origin.y = target_container_y;
+                            let _: () = msg_send![container, setFrame: container_frame];
+                        }
 
                         let mut superview_frame: NSRect = msg_send![superview, frame];
-                        superview_frame.size.height = titlebar_height;
-                        superview_frame.origin.y = 0.0;
-                        let _: () = msg_send![superview, setFrame: superview_frame];
+                        if (superview_frame.size.height - titlebar_height).abs() > 0.1 || superview_frame.origin.y.abs() > 0.1 {
+                            superview_frame.size.height = titlebar_height;
+                            superview_frame.origin.y = 0.0;
+                            let _: () = msg_send![superview, setFrame: superview_frame];
+                        }
 
                         let close_frame: NSRect = msg_send![close, frame];
                         let btn_height = close_frame.size.height;
@@ -106,10 +111,14 @@ fn center_traffic_lights(window: &tauri::WebviewWindow) {
                         let spacing = 20.0;
 
                         for (i, btn) in buttons.iter().enumerate() {
-                            let mut f: NSRect = msg_send![*btn, frame];
-                            f.origin.x = x_start + (i as f64 * spacing);
-                            f.origin.y = target_y;
-                            let _: () = msg_send![*btn, setFrameOrigin: f.origin];
+                            let f: NSRect = msg_send![*btn, frame];
+                            let target_x = x_start + (i as f64 * spacing);
+                            if (f.origin.x - target_x).abs() > 0.1 || (f.origin.y - target_y).abs() > 0.1 {
+                                let mut new_origin = f.origin;
+                                new_origin.x = target_x;
+                                new_origin.y = target_y;
+                                let _: () = msg_send![*btn, setFrameOrigin: new_origin];
+                            }
                         }
                     }
                 }

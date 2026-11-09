@@ -187,11 +187,11 @@ export const TitleBar: React.FC<TitleBarProps> = ({
     } finally {
       setTimeout(() => {
         isTogglingRef.current = false;
-      }, 200);
+      }, 120);
     }
   };
 
-  const DRAG_THRESHOLD = 5;
+  const DRAG_THRESHOLD = 14;
 
   const handleMouseDown = (e: React.MouseEvent<HTMLElement>) => {
     if (e.button !== 0) return;
@@ -208,9 +208,11 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       }
     }
 
-    // Double-click fast path (detail === 2): cancel any pending drag tracking and toggle maximize immediately
-    if (e.detail === 2) {
+    // Double-click / rapid multi-click path (detail >= 2):
+    // Cancel pending drag tracking immediately and toggle maximize
+    if (e.detail >= 2) {
       dragTrackingRef.current?.cleanup?.();
+      e.preventDefault();
       toggleMaximizeSafely();
       return;
     }
