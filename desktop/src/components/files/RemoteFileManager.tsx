@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { RemoteDirectoryListing, RemoteFileItem, StoredHost } from "../../types";
+import { RemoteDirectoryListing, RemoteFileItem, RemoteHostTarget } from "../../types";
 import { Breadcrumbs } from "./Breadcrumbs";
 import { FinderListView } from "./FinderListView";
 import { RemoteHostPicker } from "./RemoteHostPicker";
@@ -9,8 +9,8 @@ import { Unplug, ArrowLeftRight } from "lucide-react";
 import { getDragSession, clearDragSession, DragItemDescriptor } from "./dragStore";
 
 interface RemoteFileManagerProps {
-  connectedHost: StoredHost | null;
-  onConnectHost: (host: StoredHost) => Promise<boolean>;
+  connectedHost: RemoteHostTarget | null;
+  onConnectHost: (host: RemoteHostTarget) => Promise<boolean>;
   onDisconnectHost: () => void;
   connectingHostId?: string | null;
   onNavigateToHosts?: () => void;

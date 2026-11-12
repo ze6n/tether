@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Tab, StoredHost, HostOsDetectedPayload, HostVerificationRequest } from "./types";
+import { Tab, StoredHost, HostOsDetectedPayload, HostVerificationRequest, RemoteHostTarget } from "./types";
 import { TitleBar } from "./components/TitleBar";
 import { NewTabSearch } from "./components/NewTabSearch";
 import { TerminalView } from "./components/TerminalView";
@@ -19,6 +19,7 @@ function App() {
   const [activeTabId, setActiveTabId] = useState<string>("home");
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [activeVerification, setActiveVerification] = useState<HostVerificationRequest | null>(null);
+  const [pendingSftpHost, setPendingSftpHost] = useState<RemoteHostTarget | null>(null);
 
   useEffect(() => {
     initAutoUpdater();
@@ -215,7 +216,11 @@ function App() {
             activeTabId === "file-transfer" ? "block" : "hidden pointer-events-none"
           }`}
         >
-          <FileManagerSplitView onNavigateToHosts={() => setActiveTabId("home")} />
+          <FileManagerSplitView
+            onNavigateToHosts={() => setActiveTabId("home")}
+            pendingHost={pendingSftpHost}
+            onPendingHostHandled={() => setPendingSftpHost(null)}
+          />
         </div>
 
         {/* Dynamic Non-Persistent Views (New Tab & Home Dashboard) */}
@@ -263,7 +268,15 @@ function App() {
           }
 
           if (activeTabId === "home") {
-            return <DashboardView onConnectHost={handleConnectHost} />;
+            return (
+              <DashboardView
+                onConnectHost={handleConnectHost}
+                onConnectSftpHost={(host) => {
+                  setPendingSftpHost(host);
+                  setActiveTabId("file-transfer");
+                }}
+              />
+            );
           }
 
           return null;

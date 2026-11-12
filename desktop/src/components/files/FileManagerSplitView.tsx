@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { StoredHost, TransferProgressPayload, TransferQueueItem, HostOsDetectedPayload } from "../../types";
+import { TransferProgressPayload, TransferQueueItem, HostOsDetectedPayload, RemoteHostTarget } from "../../types";
 import { LeftFileManager } from "./LeftFileManager";
 import { RemoteFileManager } from "./RemoteFileManager";
 import { TransferPill } from "./TransferPill";
@@ -11,14 +11,18 @@ import { getDragSession, clearDragSession, DragItemDescriptor } from "./dragStor
 
 interface FileManagerSplitViewProps {
   onNavigateToHosts?: () => void;
+  pendingHost?: RemoteHostTarget | null;
+  onPendingHostHandled?: () => void;
 }
 
 const appWindow = getCurrentWindow();
 
 export const FileManagerSplitView: React.FC<FileManagerSplitViewProps> = ({
   onNavigateToHosts,
+  pendingHost,
+  onPendingHostHandled,
 }) => {
-  const [connectedHost, setConnectedHost] = useState<StoredHost | null>(null);
+  const [connectedHost, setConnectedHost] = useState<RemoteHostTarget | null>(null);
   const [connectingHostId, setConnectingHostId] = useState<string | null>(null);
   const [localPath, setLocalPath] = useState<string>("");
   const [remotePath, setRemotePath] = useState<string>("");
@@ -112,7 +116,7 @@ export const FileManagerSplitView: React.FC<FileManagerSplitViewProps> = ({
 
   // Connect to Remote Host via SFTP
   const handleConnectHost = useCallback(
-    async (host: StoredHost): Promise<boolean> => {
+    async (host: RemoteHostTarget): Promise<boolean> => {
       setConnectingHostId(host.id);
       try {
         await invoke("sftp_connect", { hostId: host.id });
@@ -132,6 +136,16 @@ export const FileManagerSplitView: React.FC<FileManagerSplitViewProps> = ({
     },
     []
   );
+
+  // Auto-connect when an SFTP host is requested from dashboard
+  useEffect(() => {
+    if (pendingHost) {
+      if (connectedHostRef.current?.id !== pendingHost.id) {
+        handleConnectHost(pendingHost);
+      }
+      onPendingHostHandled?.();
+    }
+  }, [pendingHost, handleConnectHost, onPendingHostHandled]);
 
   // Disconnect active SFTP session
   const handleDisconnectHost = useCallback(async () => {

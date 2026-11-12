@@ -2,12 +2,14 @@ import React, { useState } from "react"
 import { SidebarProvider, SidebarInset } from "ui"
 import { AppSidebar } from "./dashboard/AppSidebar"
 import { HostsView } from "./dashboard/HostsView"
+import { SftpView } from "./dashboard/SftpView"
 import { KeysView } from "./dashboard/KeysView"
 import { KnownHostsView } from "./dashboard/KnownHostsView"
-import type { DashboardSection, StoredHost } from "../types"
+import type { DashboardSection, StoredHost, StoredSftpConnection } from "../types"
 
 const SECTION_TITLES: Record<DashboardSection, string> = {
   hosts: "Hosts",
+  sftp: "SFTP",
   keys: "Keys",
   "known-hosts": "Known Hosts",
   logs: "Logs",
@@ -15,9 +17,10 @@ const SECTION_TITLES: Record<DashboardSection, string> = {
 
 interface DashboardViewProps {
   onConnectHost?: (host: StoredHost) => void
+  onConnectSftpHost?: (connection: StoredSftpConnection) => void
 }
 
-export function DashboardView({ onConnectHost }: DashboardViewProps) {
+export function DashboardView({ onConnectHost, onConnectSftpHost }: DashboardViewProps) {
   const [activeSection, setActiveSection] = useState<DashboardSection>("hosts")
 
   return (
@@ -36,6 +39,8 @@ export function DashboardView({ onConnectHost }: DashboardViewProps) {
       <SidebarInset className="flex flex-1 flex-col h-full min-h-0 bg-background select-none overflow-hidden">
         {activeSection === "hosts" ? (
           <HostsView onConnectHost={onConnectHost} />
+        ) : activeSection === "sftp" ? (
+          <SftpView onConnectHost={onConnectSftpHost} />
         ) : activeSection === "keys" ? (
           <KeysView />
         ) : activeSection === "known-hosts" ? (

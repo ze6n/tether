@@ -18,6 +18,7 @@ import {
   Key01Icon,
   FingerPrintIcon,
   LogsIcon,
+  FolderTransferIcon,
   Settings02Icon,
   Refresh04Icon,
   ArrowDown02Icon,
@@ -43,6 +44,7 @@ const NAV_ITEMS: {
   icon: typeof ServerIcon
 }[] = [
   { id: "hosts", title: "Hosts", icon: ServerIcon },
+  { id: "sftp", title: "SFTP", icon: FolderTransferIcon },
   { id: "keys", title: "Keys", icon: Key01Icon },
   { id: "known-hosts", title: "Known Hosts", icon: FingerPrintIcon },
   { id: "logs", title: "Logs", icon: LogsIcon },

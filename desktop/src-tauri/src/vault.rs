@@ -57,6 +57,30 @@ pub struct SaveHostPayload {
     pub os_name: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StoredSftpConnectionDto {
+    pub id: String,
+    pub address: String,
+    pub label: Option<String>,
+    pub port: u16,
+    pub username: Option<String>,
+    pub password: Option<String>,
+    #[serde(rename = "osName")]
+    pub os_name: Option<String>,
+    #[serde(rename = "createdAt")]
+    pub created_at: i64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SaveSftpPayload {
+    pub id: Option<String>,
+    pub address: String,
+    pub label: Option<String>,
+    pub port: u16,
+    pub username: Option<String>,
+    pub password: Option<String>,
+}
+
 fn now_millis() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -377,6 +401,180 @@ pub fn save_host(
         os_name: resolved_os,
         created_at,
     })
+}
+
+#[tauri::command]
+pub fn get_sftp_connections(
+    db: State<'_, DbState>,
+    vault: State<'_, VaultState>,
+) -> Result<Vec<StoredSftpConnectionDto>, String> {
+    let conn = db
+        .0
+        .lock()
+        .map_err(|e| format!("Failed to lock DB: {}", e))?;
+
+    let mut stmt = conn
+        .prepare(
+            r#"
+            SELECT id, label, port, hostname_encrypted, username_encrypted, password_encrypted, os_name, created_at
+            FROM sftp_connections
+            ORDER BY created_at DESC
+            "#,
+        )
+        .map_err(|e| format!("Failed to prepare query: {}", e))?;
+
+    let rows = stmt
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, u16>(2)?,
+                row.get::<_, Vec<u8>>(3)?,
+                row.get::<_, Option<Vec<u8>>>(4)?,
+                row.get::<_, Option<Vec<u8>>>(5)?,
+                row.get::<_, Option<String>>(6)?,
+                row.get::<_, i64>(7)?,
+            ))
+        })
+        .map_err(|e| format!("Query failed: {}", e))?;
+
+    let mut list = Vec::new();
+    for row in rows {
+        if let Ok((id, label, port, host_blob, user_blob, pass_blob, os_name, created_at)) = row {
+            let address = vault
+                .0
+                .decrypt(&host_blob)
+                .map(|dec| String::from_utf8_lossy(&dec).to_string())
+                .unwrap_or_else(|_| "decryption_error".to_string());
+
+            let username = match user_blob {
+                Some(blob) if !blob.is_empty() => vault
+                    .0
+                    .decrypt(&blob)
+                    .map(|dec| String::from_utf8_lossy(&dec).to_string())
+                    .ok(),
+                _ => None,
+            };
+
+            let password = match pass_blob {
+                Some(blob) if !blob.is_empty() => vault
+                    .0
+                    .decrypt(&blob)
+                    .map(|dec| String::from_utf8_lossy(&dec).to_string())
+                    .ok(),
+                _ => None,
+            };
+
+            list.push(StoredSftpConnectionDto {
+                id,
+                address,
+                label,
+                port,
+                username,
+                password,
+                os_name,
+                created_at,
+            });
+        }
+    }
+
+    Ok(list)
+}
+
+#[tauri::command]
+pub fn save_sftp_connection(
+    db: State<'_, DbState>,
+    vault: State<'_, VaultState>,
+    payload: SaveSftpPayload,
+) -> Result<StoredSftpConnectionDto, String> {
+    let conn = db
+        .0
+        .lock()
+        .map_err(|e| format!("Failed to lock DB: {}", e))?;
+
+    let now = now_millis();
+    let conn_id = payload
+        .id
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| format!("sftp_{}", now));
+
+    let created_at: i64 = conn
+        .query_row(
+            "SELECT created_at FROM sftp_connections WHERE id = ?1",
+            params![conn_id],
+            |row| row.get(0),
+        )
+        .unwrap_or(now);
+
+    let hostname_encrypted = vault.0.encrypt(payload.address.as_bytes())?;
+
+    let username_encrypted = match payload.username.as_deref() {
+        Some(u) if !u.trim().is_empty() => Some(vault.0.encrypt(u.as_bytes())?),
+        _ => None,
+    };
+
+    let password_encrypted = match payload.password.as_deref() {
+        Some(p) if !p.trim().is_empty() => Some(vault.0.encrypt(p.as_bytes())?),
+        _ => None,
+    };
+
+    conn.execute(
+        r#"
+        INSERT INTO sftp_connections (id, label, port, hostname_encrypted, username_encrypted, password_encrypted, created_at, updated_at)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+        ON CONFLICT(id) DO UPDATE SET
+            label = excluded.label,
+            port = excluded.port,
+            hostname_encrypted = excluded.hostname_encrypted,
+            username_encrypted = excluded.username_encrypted,
+            password_encrypted = excluded.password_encrypted,
+            updated_at = excluded.updated_at
+        "#,
+        params![
+            conn_id,
+            payload.label,
+            payload.port,
+            hostname_encrypted,
+            username_encrypted,
+            password_encrypted,
+            created_at,
+            now
+        ],
+    )
+    .map_err(|e| format!("Failed to save SFTP connection: {}", e))?;
+
+    let resolved_os: Option<String> = conn
+        .query_row(
+            "SELECT os_name FROM sftp_connections WHERE id = ?1",
+            params![conn_id],
+            |row| row.get(0),
+        )
+        .ok()
+        .flatten();
+
+    Ok(StoredSftpConnectionDto {
+        id: conn_id,
+        address: payload.address,
+        label: payload.label,
+        port: payload.port,
+        username: payload.username,
+        password: payload.password,
+        os_name: resolved_os,
+        created_at,
+    })
+}
+
+#[tauri::command]
+pub fn delete_sftp_connection(db: State<'_, DbState>, id: String) -> Result<(), String> {
+    let conn = db
+        .0
+        .lock()
+        .map_err(|e| format!("Failed to lock DB: {}", e))?;
+
+    conn.execute("DELETE FROM sftp_connections WHERE id = ?1", params![id])
+        .map_err(|e| format!("Failed to delete SFTP connection: {}", e))?;
+
+    Ok(())
 }
 
 #[tauri::command]
