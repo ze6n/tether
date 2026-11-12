@@ -125,50 +125,88 @@ pub async fn sftp_connect(
     vault: State<'_, VaultState>,
     host_id: String,
 ) -> Result<SftpConnectResult, String> {
-    // 1. Fetch host from SQLite and decrypt credentials
+    // 1. Fetch host from SQLite and decrypt credentials (check sftp_connections first, then fallback to hosts)
     let (hostname, port, username, password, key_id) = {
         let conn = db
             .0
             .lock()
             .map_err(|e| format!("Database lock error: {}", e))?;
 
-        let mut stmt = conn
-            .prepare(
-                "SELECT hostname_encrypted, port, username_encrypted, password_encrypted, key_id 
-                 FROM hosts WHERE id = ?1",
+        // First attempt: look in dedicated sftp_connections table
+        let sftp_row: Option<(Vec<u8>, u16, Option<Vec<u8>>, Option<Vec<u8>>)> = conn
+            .query_row(
+                "SELECT hostname_encrypted, port, username_encrypted, password_encrypted FROM sftp_connections WHERE id = ?1",
+                params![host_id],
+                |row| {
+                    let host_enc: Vec<u8> = row.get(0)?;
+                    let port: u16 = row.get(1)?;
+                    let user_enc: Option<Vec<u8>> = row.get(2)?;
+                    let pass_enc: Option<Vec<u8>> = row.get(3)?;
+                    Ok((host_enc, port, user_enc, pass_enc))
+                },
             )
-            .map_err(|e| format!("Failed to prepare host lookup query: {}", e))?;
+            .ok();
 
-        let row = stmt
-            .query_row(params![host_id], |row| {
-                let host_enc: Vec<u8> = row.get(0)?;
-                let port: u16 = row.get(1)?;
-                let user_enc: Option<Vec<u8>> = row.get(2)?;
-                let pass_enc: Option<Vec<u8>> = row.get(3)?;
-                let key_id: Option<String> = row.get(4)?;
-                Ok((host_enc, port, user_enc, pass_enc, key_id))
-            })
-            .map_err(|e| format!("Host '{}' not found in database: {}", host_id, e))?;
+        if let Some((host_enc, port, user_enc, pass_enc)) = sftp_row {
+            let host_raw = vault.0.decrypt(&host_enc)?;
+            let host = String::from_utf8(host_raw.to_vec())
+                .map_err(|e| format!("Corrupt hostname in vault: {}", e))?;
 
-        let host_raw = vault.0.decrypt(&row.0)?;
-        let host = String::from_utf8(host_raw.to_vec())
-            .map_err(|e| format!("Corrupt hostname in vault: {}", e))?;
+            let user = if let Some(u_enc) = user_enc {
+                let u_raw = vault.0.decrypt(&u_enc)?;
+                String::from_utf8(u_raw.to_vec()).unwrap_or_else(|_| "root".to_string())
+            } else {
+                "root".to_string()
+            };
 
-        let user = if let Some(u_enc) = row.2 {
-            let u_raw = vault.0.decrypt(&u_enc)?;
-            String::from_utf8(u_raw.to_vec()).unwrap_or_else(|_| "root".to_string())
+            let pass = if let Some(p_enc) = pass_enc {
+                let p_raw = vault.0.decrypt(&p_enc)?;
+                Some(p_raw)
+            } else {
+                None
+            };
+
+            (host, port, user, pass, None)
         } else {
-            "root".to_string()
-        };
+            // Second attempt: fallback to terminal hosts table
+            let mut stmt = conn
+                .prepare(
+                    "SELECT hostname_encrypted, port, username_encrypted, password_encrypted, key_id 
+                     FROM hosts WHERE id = ?1",
+                )
+                .map_err(|e| format!("Failed to prepare host lookup query: {}", e))?;
 
-        let pass = if let Some(p_enc) = row.3 {
-            let p_raw = vault.0.decrypt(&p_enc)?;
-            Some(p_raw)
-        } else {
-            None
-        };
+            let row = stmt
+                .query_row(params![host_id], |row| {
+                    let host_enc: Vec<u8> = row.get(0)?;
+                    let port: u16 = row.get(1)?;
+                    let user_enc: Option<Vec<u8>> = row.get(2)?;
+                    let pass_enc: Option<Vec<u8>> = row.get(3)?;
+                    let key_id: Option<String> = row.get(4)?;
+                    Ok((host_enc, port, user_enc, pass_enc, key_id))
+                })
+                .map_err(|e| format!("Host or SFTP connection '{}' not found in database: {}", host_id, e))?;
 
-        (host, row.1, user, pass, row.4)
+            let host_raw = vault.0.decrypt(&row.0)?;
+            let host = String::from_utf8(host_raw.to_vec())
+                .map_err(|e| format!("Corrupt hostname in vault: {}", e))?;
+
+            let user = if let Some(u_enc) = row.2 {
+                let u_raw = vault.0.decrypt(&u_enc)?;
+                String::from_utf8(u_raw.to_vec()).unwrap_or_else(|_| "root".to_string())
+            } else {
+                "root".to_string()
+            };
+
+            let pass = if let Some(p_enc) = row.3 {
+                let p_raw = vault.0.decrypt(&p_enc)?;
+                Some(p_raw)
+            } else {
+                None
+            };
+
+            (host, row.1, user, pass, row.4)
+        }
     };
 
     // 2. Fetch and decode private key if key_id is set

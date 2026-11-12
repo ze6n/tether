@@ -21,7 +21,7 @@ export const NewTabSearch: React.FC<NewTabSearchProps> = ({
   const [hosts, setHosts] = useState<StoredHost[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Auto-focus on mount & load saved hosts
+  // Auto-focus on mount & load saved terminal hosts
   useEffect(() => {
     inputRef.current?.focus();
     loadSavedHosts().then(setHosts).catch(console.error);

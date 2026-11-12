@@ -53,6 +53,18 @@ pub fn init_db(app_handle: &tauri::AppHandle) -> Result<DbState, Box<dyn std::er
             FOREIGN KEY(key_id) REFERENCES keys(id) ON DELETE SET NULL
         );
 
+        CREATE TABLE IF NOT EXISTS sftp_connections (
+            id TEXT PRIMARY KEY,
+            label TEXT,
+            port INTEGER NOT NULL DEFAULT 22,
+            hostname_encrypted BLOB NOT NULL,
+            username_encrypted BLOB,
+            password_encrypted BLOB,
+            os_name TEXT,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+
         CREATE TABLE IF NOT EXISTS known_hosts (
             id TEXT PRIMARY KEY,
             hostname_encrypted BLOB NOT NULL,
@@ -67,8 +79,19 @@ pub fn init_db(app_handle: &tauri::AppHandle) -> Result<DbState, Box<dyn std::er
     )
     .map_err(|e| format!("Failed to initialize database schema: {}", e))?;
 
-    // Migration: ensure os_name column exists if database was created previously
+    // Migration: ensure os_name column exists on hosts
     let _ = conn.execute("ALTER TABLE hosts ADD COLUMN os_name TEXT", []);
+
+    // Migration: copy any previously created is_sftp hosts into sftp_connections and purge them from hosts
+    let _ = conn.execute(
+        r#"
+        INSERT OR IGNORE INTO sftp_connections (id, label, port, hostname_encrypted, username_encrypted, password_encrypted, os_name, created_at, updated_at)
+        SELECT id, label, port, hostname_encrypted, username_encrypted, password_encrypted, os_name, created_at, updated_at
+        FROM hosts WHERE is_sftp = 1
+        "#,
+        [],
+    );
+    let _ = conn.execute("DELETE FROM hosts WHERE is_sftp = 1", []);
 
     println!("[db] Initialized SQLite tables at {:?}", db_path);
 

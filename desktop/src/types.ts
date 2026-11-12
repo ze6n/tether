@@ -8,7 +8,7 @@ export interface Tab {
   osName?: string;
 }
 
-export type DashboardSection = "hosts" | "keys" | "known-hosts" | "logs";
+export type DashboardSection = "hosts" | "sftp" | "keys" | "known-hosts" | "logs";
 
 export interface StoredHost {
   id: string;
@@ -21,6 +21,19 @@ export interface StoredHost {
   osName?: string;
   createdAt: number;
 }
+
+export interface StoredSftpConnection {
+  id: string;
+  address: string;
+  label?: string;
+  port: number;
+  username?: string;
+  password?: string;
+  osName?: string;
+  createdAt: number;
+}
+
+export type RemoteHostTarget = StoredHost | StoredSftpConnection;
 
 export interface HostOsDetectedPayload {
   hostId: string;
@@ -35,6 +48,14 @@ export interface HostFormData {
   username: string;
   password: string;
   keyId: string;
+}
+
+export interface SftpFormData {
+  name: string;
+  address: string;
+  port: number | string;
+  username: string;
+  password: string;
 }
 
 export interface LocalFileItem {
