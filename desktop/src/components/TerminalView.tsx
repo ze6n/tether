@@ -270,6 +270,79 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
         return false;
       }
 
+      // Word navigation: Alt+Left/Right (Option on macOS) or Ctrl+Left/Right
+      // Uses universal readline sequences (ESC b / ESC f) instead of raw CSI sequences
+      // which print unhandled characters like ";3D" in shells like zsh.
+      const isArrowLeft = e.key === "ArrowLeft" || e.code === "ArrowLeft";
+      const isArrowRight = e.key === "ArrowRight" || e.code === "ArrowRight";
+      const isWordMod =
+        !e.shiftKey &&
+        ((e.altKey && !e.ctrlKey && !e.metaKey) || (e.ctrlKey && !e.altKey && !e.metaKey));
+
+      if (isWordMod && isArrowLeft) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.type === "keydown") {
+          terminal.input("\x1bb");
+        }
+        return false;
+      }
+
+      if (isWordMod && isArrowRight) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.type === "keydown") {
+          terminal.input("\x1bf");
+        }
+        return false;
+      }
+
+      // Line navigation on macOS: Cmd+Left/Right -> beginning-of-line (\x01) / end-of-line (\x05)
+      if (isMac && e.metaKey && !e.altKey && !e.ctrlKey && !e.shiftKey) {
+        if (isArrowLeft) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.type === "keydown") {
+            terminal.input("\x01");
+          }
+          return false;
+        }
+        if (isArrowRight) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.type === "keydown") {
+            terminal.input("\x05");
+          }
+          return false;
+        }
+      }
+
+      // Word deletion: Option+Backspace on macOS, Ctrl+Backspace on Windows/Linux -> Ctrl+W (\x17)
+      const isBackspace = e.key === "Backspace" || e.code === "Backspace";
+      if (
+        ((isMac && e.altKey && !e.metaKey && !e.ctrlKey) ||
+          (!isMac && e.ctrlKey && !e.altKey && !e.metaKey)) &&
+        !e.shiftKey &&
+        isBackspace
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.type === "keydown") {
+          terminal.input("\x17");
+        }
+        return false;
+      }
+
+      // Line deletion on macOS: Cmd+Backspace -> Ctrl+U (\x15)
+      if (isMac && e.metaKey && !e.altKey && !e.ctrlKey && !e.shiftKey && isBackspace) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.type === "keydown") {
+          terminal.input("\x15");
+        }
+        return false;
+      }
+
       return true;
     });
 
