@@ -6449,7 +6449,7 @@ dependencies = [
 
 [[package]]
 name = "tether"
-version = "26.5.0"
+version = "26.5.1"
 dependencies = [
  "arboard",
  "async-trait",
