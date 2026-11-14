@@ -203,6 +203,7 @@ function App() {
               <TerminalView
                 tabId={t.id}
                 hostId={t.hostId}
+                cwd={t.cwd}
                 isActive={activeTabId === t.id}
                 onExit={() => closeTabById(t.id)}
                 onTitleChange={(title) => handleTitleChange(t.id, title)}

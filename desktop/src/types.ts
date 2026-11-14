@@ -6,6 +6,7 @@ export interface Tab {
   type?: TabType;
   hostId?: string;
   osName?: string;
+  cwd?: string;
 }
 
 export type DashboardSection = "hosts" | "sftp" | "keys" | "known-hosts" | "logs";
