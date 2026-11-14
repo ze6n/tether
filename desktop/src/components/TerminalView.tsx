@@ -7,6 +7,7 @@ import { listen } from "@tauri-apps/api/event";
 interface TerminalViewProps {
   tabId: string;
   hostId?: string;
+  cwd?: string;
   isActive: boolean;
   onExit?: () => void;
   onTitleChange?: (title: string) => void;
@@ -37,6 +38,7 @@ export function getStoredFontSize(): number {
 export const TerminalView: React.FC<TerminalViewProps> = ({
   tabId,
   hostId,
+  cwd,
   isActive,
   onExit,
   onTitleChange,
@@ -441,6 +443,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
             id: tabId,
             cols: initialCols,
             rows: initialRows,
+            cwd,
           }).catch((err) => {
             console.error("Failed to spawn PTY:", err);
             terminal.writeln(`\r\n\x1b[31m[PTY Spawn Error]\x1b[0m ${err}`);

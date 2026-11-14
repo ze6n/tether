@@ -30,6 +30,7 @@ impl PtyManager {
         id: String,
         cols: u16,
         rows: u16,
+        cwd: Option<String>,
     ) -> Result<(), String> {
         let closed_explicitly = Arc::new(AtomicBool::new(false));
 
@@ -69,7 +70,15 @@ impl PtyManager {
             .unwrap_or_else(|_| ".".to_string());
 
         let mut cmd = CommandBuilder::new(&shell);
-        cmd.cwd(&home);
+        if let Some(ref dir) = cwd {
+            if std::path::Path::new(dir).is_dir() {
+                cmd.cwd(dir);
+            } else {
+                cmd.cwd(&home);
+            }
+        } else {
+            cmd.cwd(&home);
+        }
 
         #[cfg(not(target_os = "windows"))]
         {
@@ -223,8 +232,9 @@ pub fn spawn_pty(
     id: String,
     cols: u16,
     rows: u16,
+    cwd: Option<String>,
 ) -> Result<(), String> {
-    state.spawn(app, id, cols, rows)
+    state.spawn(app, id, cols, rows, cwd)
 }
 
 #[tauri::command]
