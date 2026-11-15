@@ -8,6 +8,8 @@ pub mod sftp;
 pub mod ssh;
 pub mod vault;
 
+pub mod context_menu_win;
+
 #[cfg(target_os = "macos")]
 pub mod services_macos;
 
@@ -20,6 +22,42 @@ fn get_initial_folder_tab() -> Option<String> {
         return Some(folder);
     }
     CLI_INITIAL_FOLDER.lock().ok().and_then(|mut lock| lock.take())
+}
+
+#[tauri::command]
+fn register_windows_context_menu() -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        context_menu_win::register_windows_context_menu()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Ok(())
+    }
+}
+
+#[tauri::command]
+fn unregister_windows_context_menu() -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        context_menu_win::unregister_windows_context_menu()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Ok(())
+    }
+}
+
+#[tauri::command]
+fn is_windows_context_menu_registered() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        context_menu_win::is_windows_context_menu_registered()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        false
+    }
 }
 
 #[tauri::command]
@@ -370,6 +408,21 @@ fn setup_window_fullscreen_listeners(window: &tauri::WebviewWindow) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            use tauri::{Emitter, Manager};
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+            for arg in argv.into_iter().skip(1) {
+                let p = std::path::Path::new(&arg);
+                if p.is_dir() {
+                    let _ = app.emit("open-folder-tab", arg);
+                    break;
+                }
+            }
+        }))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(
@@ -399,6 +452,13 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             {
                 services_macos::init_services_provider(&app.handle());
+            }
+
+            #[cfg(target_os = "windows")]
+            {
+                if !context_menu_win::is_windows_context_menu_registered() {
+                    let _ = context_menu_win::register_windows_context_menu();
+                }
             }
 
             let db_state = db::init_db(app.handle())?;
@@ -497,6 +557,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_initial_folder_tab,
+            register_windows_context_menu,
+            unregister_windows_context_menu,
+            is_windows_context_menu_registered,
             show_traffic_lights,
             read_clipboard,
             write_clipboard,
