@@ -37,12 +37,16 @@ base64 = "0.22"
 russh-sftp = "3.0.1"
 tokio-util = "0.7"
 tauri-plugin-snap-layout = "1"
+tauri-plugin-single-instance = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSNotification", "NSString", "NSOperation", "block2", "NSGeometry", "NSDictionary"] }
 objc2-app-kit = { version = "0.3", features = ["NSWorkspace", "NSImage", "NSBitmapImageRep", "NSGraphicsContext", "NSGraphics"] }
 block2 = "0.6"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+winreg = "0.52"
 
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 window-vibrancy = "0.6"
