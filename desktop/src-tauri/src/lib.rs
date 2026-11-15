@@ -8,6 +8,20 @@ pub mod sftp;
 pub mod ssh;
 pub mod vault;
 
+#[cfg(target_os = "macos")]
+pub mod services_macos;
+
+static CLI_INITIAL_FOLDER: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+#[tauri::command]
+fn get_initial_folder_tab() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    if let Some(folder) = services_macos::get_pending_initial_folder() {
+        return Some(folder);
+    }
+    CLI_INITIAL_FOLDER.lock().ok().and_then(|mut lock| lock.take())
+}
+
 #[tauri::command]
 fn read_clipboard() -> Result<String, String> {
     let mut clipboard = arboard::Clipboard::new().map_err(|e| e.to_string())?;
@@ -372,6 +386,21 @@ pub fn run() {
         .setup(|app| {
             use tauri::Manager;
 
+            for arg in std::env::args().skip(1) {
+                let p = std::path::Path::new(&arg);
+                if p.is_dir() {
+                    if let Ok(mut lock) = CLI_INITIAL_FOLDER.lock() {
+                        *lock = Some(arg);
+                    }
+                    break;
+                }
+            }
+
+            #[cfg(target_os = "macos")]
+            {
+                services_macos::init_services_provider(&app.handle());
+            }
+
             let db_state = db::init_db(app.handle())?;
             app.manage(db_state);
 
@@ -467,6 +496,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            get_initial_folder_tab,
             show_traffic_lights,
             read_clipboard,
             write_clipboard,
