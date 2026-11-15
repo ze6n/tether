@@ -21,6 +21,21 @@ function App() {
   const [activeVerification, setActiveVerification] = useState<HostVerificationRequest | null>(null);
   const [pendingSftpHost, setPendingSftpHost] = useState<RemoteHostTarget | null>(null);
 
+  const openFolderTab = useCallback((folderPath: string) => {
+    if (!folderPath) return;
+    const cleanPath = folderPath.replace(/[\/\\]$/, "");
+    const folderName = cleanPath.split(/[\/\\]/).filter(Boolean).pop() || cleanPath || "Terminal";
+    const newId = `tab-${Date.now()}`;
+    const newTab: Tab = {
+      id: newId,
+      title: folderName,
+      type: "terminal",
+      cwd: cleanPath,
+    };
+    setTabs((prev) => [...prev, newTab]);
+    setActiveTabId(newId);
+  }, []);
+
   useEffect(() => {
     initAutoUpdater();
 
@@ -58,12 +73,27 @@ function App() {
       }
     );
 
+    const unlistenFolderTabPromise = listen<string>("open-folder-tab", (event) => {
+      if (event.payload) {
+        openFolderTab(event.payload);
+      }
+    });
+
+    invoke<string | null>("get_initial_folder_tab")
+      .then((folder) => {
+        if (folder) {
+          openFolderTab(folder);
+        }
+      })
+      .catch(console.error);
+
     return () => {
       unlistenFsPromise.then((fn) => fn());
       unlistenOsPromise.then((fn) => fn());
       unlistenVerifyPromise.then((fn) => fn());
+      unlistenFolderTabPromise.then((fn) => fn());
     };
-  }, []);
+  }, [openFolderTab]);
 
   const handleNewTab = () => {
     const newId = `tab-${Date.now()}`;
