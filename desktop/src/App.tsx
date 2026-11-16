@@ -37,7 +37,7 @@ function App() {
   }, []);
 
   useEffect(() => {
-    initAutoUpdater();
+    const stopUpdater = initAutoUpdater();
 
     invoke("show_traffic_lights").catch((e) =>
       console.error("Failed to show traffic lights on mount:", e)
@@ -88,6 +88,7 @@ function App() {
       .catch(console.error);
 
     return () => {
+      stopUpdater();
       unlistenFsPromise.then((fn) => fn());
       unlistenOsPromise.then((fn) => fn());
       unlistenVerifyPromise.then((fn) => fn());
