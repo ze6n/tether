@@ -37,21 +37,68 @@ export function subscribeUpdater(fn: Listener) {
   };
 }
 
+const INITIAL_DELAY_MS = 3000;
+const PERIODIC_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000; // 4 hours
+
 let initialized = false;
+let checkTimer: ReturnType<typeof setTimeout> | null = null;
+let onlineListenerAttached = false;
+
+function scheduleNextCheck(delayMs: number = PERIODIC_CHECK_INTERVAL_MS) {
+  if (checkTimer) {
+    clearTimeout(checkTimer);
+  }
+  checkTimer = setTimeout(async () => {
+    checkTimer = null;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      scheduleNextCheck(PERIODIC_CHECK_INTERVAL_MS);
+      return;
+    }
+    await checkForUpdates();
+    if (checkTimer === null && initialized) {
+      scheduleNextCheck(PERIODIC_CHECK_INTERVAL_MS);
+    }
+  }, delayMs);
+}
+
+function handleOnline() {
+  if (currentState.status === 'idle') {
+    scheduleNextCheck(3000);
+  }
+}
+
+/**
+ * Stops periodic update checks and cleans up listeners.
+ */
+export function stopAutoUpdater() {
+  if (checkTimer) {
+    clearTimeout(checkTimer);
+    checkTimer = null;
+  }
+  if (onlineListenerAttached && typeof window !== 'undefined') {
+    window.removeEventListener('online', handleOnline);
+    onlineListenerAttached = false;
+  }
+  initialized = false;
+}
 
 /**
  * Initializes the background updater:
  * 1. Waits 3 seconds after boot so app launch is instant.
  * 2. Checks update endpoint quietly.
- * 3. If an update exists, marks it available (does not download until user clicks).
+ * 3. Schedules recurring checks every 4 hours while running.
  */
-export async function initAutoUpdater() {
-  if (initialized) return;
+export function initAutoUpdater(): () => void {
+  if (initialized) return stopAutoUpdater;
   initialized = true;
 
-  // Grace delay so initial render and window startup are completely unimpeded
-  await new Promise((r) => setTimeout(r, 3000));
-  await checkForUpdates();
+  if (!onlineListenerAttached && typeof window !== 'undefined') {
+    window.addEventListener('online', handleOnline);
+    onlineListenerAttached = true;
+  }
+
+  scheduleNextCheck(INITIAL_DELAY_MS);
+  return stopAutoUpdater;
 }
 
 /**
@@ -59,10 +106,13 @@ export async function initAutoUpdater() {
  */
 export async function checkForUpdates() {
   if (currentState.status === 'checking' || currentState.status === 'downloading') {
-    return;
+    return null;
   }
   if (currentState.status === 'ready' && readyUpdate) {
-    return;
+    return null;
+  }
+  if (currentState.status === 'available' && pendingUpdate) {
+    return pendingUpdate;
   }
 
   try {
@@ -81,6 +131,10 @@ export async function checkForUpdates() {
     console.error('[AutoUpdater] Check failed:', err);
     notify({ status: 'idle' });
     return null;
+  } finally {
+    if (initialized) {
+      scheduleNextCheck(PERIODIC_CHECK_INTERVAL_MS);
+    }
   }
 }
 
