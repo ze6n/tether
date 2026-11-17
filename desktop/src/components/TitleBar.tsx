@@ -402,7 +402,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           layout
           type="button"
           data-no-drag="true"
-          title="New Tab"
+          title={isMac ? "New Tab (⌘T)" : "New Tab (Ctrl+T)"}
           aria-label="New Tab"
           onMouseDown={(e) => e.stopPropagation()}
           onClick={(e) => {

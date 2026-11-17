@@ -96,7 +96,7 @@ function App() {
     };
   }, [openFolderTab]);
 
-  const handleNewTab = () => {
+  const handleNewTab = useCallback(() => {
     const newId = `tab-${Date.now()}`;
     const newTab: Tab = {
       id: newId,
@@ -105,7 +105,7 @@ function App() {
     };
     setTabs((prev) => [...prev, newTab]);
     setActiveTabId(newId);
-  };
+  }, []);
 
   const handleConnectHost = (host: StoredHost) => {
     const newId = `tab-${Date.now()}`;
@@ -164,6 +164,17 @@ function App() {
     const handleKeyDown = (e: KeyboardEvent) => {
       const isModifier = isMac ? e.metaKey : e.ctrlKey;
 
+      if (
+        isModifier &&
+        !e.altKey &&
+        !e.shiftKey &&
+        (e.key.toLowerCase() === "t" || e.code === "KeyT")
+      ) {
+        e.preventDefault();
+        handleNewTab();
+        return;
+      }
+
       if (isModifier && (e.key.toLowerCase() === "w" || e.code === "KeyW")) {
         e.preventDefault();
         if (activeTabId !== "home" && activeTabId !== "file-transfer") {
@@ -206,7 +217,7 @@ function App() {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("wheel", handleWheel);
     };
-  }, [activeTabId, closeTabById]);
+  }, [activeTabId, closeTabById, handleNewTab]);
 
   return (
     <div className="window-frame">

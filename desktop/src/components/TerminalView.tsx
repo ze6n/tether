@@ -186,6 +186,16 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
     terminal.attachCustomKeyEventHandler((e) => {
       const isModifier = isMac ? e.metaKey : e.ctrlKey;
 
+      // New tab shortcut: Cmd+T on macOS, Ctrl+T on Windows/Linux (bubble to window listener without xterm handling)
+      if (
+        isModifier &&
+        !e.altKey &&
+        !e.shiftKey &&
+        (e.key.toLowerCase() === "t" || e.code === "KeyT")
+      ) {
+        return false;
+      }
+
       // Terminal zoom shortcuts (Cmd on macOS, Ctrl on Windows/Linux)
       if (isModifier && !e.altKey) {
         // Zoom In: '=' or '+' or 'Equal' or 'NumpadAdd'
