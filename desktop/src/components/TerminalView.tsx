@@ -196,6 +196,14 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
         return false;
       }
 
+      // Tab switching shortcuts: Cmd+1..9 on macOS, Ctrl+1..9 on Windows/Linux (bubble to window listener without xterm handling)
+      const isDigit =
+        e.code.match(/^(?:Digit|Numpad)[1-9]$/) !== null ||
+        (e.key >= "1" && e.key <= "9");
+      if (isModifier && !e.altKey && !e.shiftKey && isDigit) {
+        return false;
+      }
+
       // Terminal zoom shortcuts (Cmd on macOS, Ctrl on Windows/Linux)
       if (isModifier && !e.altKey) {
         // Zoom In: '=' or '+' or 'Equal' or 'NumpadAdd'

@@ -175,6 +175,31 @@ function App() {
         return;
       }
 
+      // Tab switching: Cmd+1..9 on macOS, Ctrl+1..9 on Windows/Linux (1-8 for tabs, 9 for last tab)
+      const digitMatch = e.code.match(/^(?:Digit|Numpad)([1-9])$/);
+      const digit = digitMatch
+        ? parseInt(digitMatch[1], 10)
+        : e.key >= "1" && e.key <= "9"
+          ? parseInt(e.key, 10)
+          : null;
+
+      if (isModifier && !e.altKey && !e.shiftKey && digit !== null) {
+        e.preventDefault();
+        const allTabIds = ["home", "file-transfer", ...tabs.map((t) => t.id)];
+        if (digit === 9) {
+          const lastTabId = allTabIds[allTabIds.length - 1];
+          if (lastTabId) {
+            setActiveTabId(lastTabId);
+          }
+        } else {
+          const targetTabId = allTabIds[digit - 1];
+          if (targetTabId) {
+            setActiveTabId(targetTabId);
+          }
+        }
+        return;
+      }
+
       if (isModifier && (e.key.toLowerCase() === "w" || e.code === "KeyW")) {
         e.preventDefault();
         if (activeTabId !== "home" && activeTabId !== "file-transfer") {
@@ -217,7 +242,7 @@ function App() {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("wheel", handleWheel);
     };
-  }, [activeTabId, closeTabById, handleNewTab]);
+  }, [activeTabId, closeTabById, handleNewTab, tabs]);
 
   return (
     <div className="window-frame">
