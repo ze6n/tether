@@ -23,8 +23,8 @@ function App() {
 
   const openFolderTab = useCallback((folderPath: string) => {
     if (!folderPath) return;
-    const cleanPath = folderPath.replace(/[\/\\]$/, "");
-    const folderName = cleanPath.split(/[\/\\]/).filter(Boolean).pop() || cleanPath || "Terminal";
+    const cleanPath = folderPath.replace(/[/\\]$/, "");
+    const folderName = cleanPath.split(/[/\\]/).filter(Boolean).pop() || cleanPath || "Terminal";
     const newId = `tab-${Date.now()}`;
     const newTab: Tab = {
       id: newId,
@@ -152,6 +152,10 @@ function App() {
     closeTabById(id);
   };
 
+  const handleReorderTabs = useCallback((reorderedTabs: Tab[]) => {
+    setTabs(reorderedTabs);
+  }, []);
+
   const handleTitleChange = useCallback((id: string, title: string) => {
     setTabs((prev) =>
       prev.map((t) => (t.id === id ? { ...t, title } : t))
@@ -253,6 +257,7 @@ function App() {
         onSelectTab={setActiveTabId}
         onCloseTab={handleCloseTab}
         onRenameTab={handleTitleChange}
+        onReorderTabs={handleReorderTabs}
         onNewTab={handleNewTab}
       />
 

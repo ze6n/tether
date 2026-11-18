@@ -1,7 +1,7 @@
 import React, { useRef, useState, useEffect } from "react";
 import { Home, Folder, Plus } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, Reorder } from "motion/react";
 import { Tab } from "../types";
 import { TabItem } from "./TabItem";
 import { WindowControls } from "./WindowControls";
@@ -28,6 +28,7 @@ interface TitleBarProps {
   onSelectTab: (id: string) => void;
   onCloseTab: (id: string, e: React.MouseEvent) => void;
   onRenameTab?: (id: string, newTitle: string) => void;
+  onReorderTabs: (tabs: Tab[]) => void;
   onNewTab: () => void;
 }
 
@@ -38,6 +39,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   onSelectTab,
   onCloseTab,
   onRenameTab,
+  onReorderTabs,
   onNewTab,
 }) => {
   const headerRef = useRef<HTMLElement>(null);
@@ -363,7 +365,11 @@ export const TitleBar: React.FC<TitleBarProps> = ({
             />
 
             {/* Horizontally scrollable tab strip */}
-            <div
+            <Reorder.Group
+              as="div"
+              axis="x"
+              values={tabs}
+              onReorder={onReorderTabs}
               ref={tabsScrollRef}
               onWheel={handleWheel}
               className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 [overscroll-behavior-x:contain]"
@@ -385,7 +391,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
                   );
                 })}
               </AnimatePresence>
-            </div>
+            </Reorder.Group>
 
             {/* Right Fade Mask (Persistent with smooth opacity transition) */}
             <div
