@@ -135,7 +135,6 @@ export const NewTabSearch: React.FC<NewTabSearchProps> = ({
 
             const host = item.host;
             const title = host.label || host.ip;
-            const subtitle = `${host.username ? `${host.username}@` : ""}${host.ip}${host.port && host.port !== 22 ? `:${host.port}` : ""}`;
 
             return (
               <div
@@ -156,9 +155,6 @@ export const NewTabSearch: React.FC<NewTabSearchProps> = ({
                   <div className="flex flex-col text-left truncate">
                     <span className="text-xs font-medium text-white tracking-wide truncate">
                       {title}
-                    </span>
-                    <span className="text-[10px] text-neutral-400 truncate">
-                      {subtitle}
                     </span>
                   </div>
                 </div>
