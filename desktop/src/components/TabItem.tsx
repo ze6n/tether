@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { X, Pencil } from "lucide-react";
-import { motion } from "motion/react";
+import { Reorder } from "motion/react";
 import {
   ContextMenu,
   ContextMenuTrigger,
@@ -70,12 +70,16 @@ export const TabItem = React.forwardRef<HTMLDivElement, TabItemProps>(
 
     return (
       <ContextMenu>
-        <motion.div
+        <Reorder.Item
+          as="div"
+          value={tab}
+          id={tab.id}
           ref={ref}
           layout
           role="tab"
           aria-selected={isActive}
           data-no-drag="true"
+          dragListener={!isEditing}
           initial={{ opacity: 0, width: 0, scale: 0.9 }}
           animate={{
             opacity: 1,
@@ -87,11 +91,21 @@ export const TabItem = React.forwardRef<HTMLDivElement, TabItemProps>(
             width: 0,
             scale: 0.9,
           }}
+          whileDrag={{
+            scale: 1.02,
+            zIndex: 50,
+            boxShadow: "0 8px 20px rgba(0,0,0,0.45)",
+          }}
           transition={{
             type: "spring",
             stiffness: 450,
             damping: 32,
             mass: 0.8,
+          }}
+          onPointerDown={(e) => {
+            if (e.button === 0 && !isActive && !isEditing) {
+              onSelect(tab.id);
+            }
           }}
           onMouseDown={(e) => {
             // Prevent window dragging from initiating on tab click
@@ -103,7 +117,7 @@ export const TabItem = React.forwardRef<HTMLDivElement, TabItemProps>(
             }
           }}
           className={`
-            group relative h-[28px] flex items-center justify-between select-none cursor-pointer rounded-lg shrink-0 overflow-hidden
+            group relative h-[28px] flex items-center justify-between select-none cursor-pointer active:cursor-grabbing rounded-lg shrink-0 overflow-hidden
             px-2 transition-colors duration-150
             ${
               isActive
@@ -138,6 +152,7 @@ export const TabItem = React.forwardRef<HTMLDivElement, TabItemProps>(
                   value={editTitle}
                   data-no-drag="true"
                   onChange={(e) => setEditTitle(e.target.value)}
+                  onPointerDown={(e) => e.stopPropagation()}
                   onMouseDown={(e) => e.stopPropagation()}
                   onClick={(e) => e.stopPropagation()}
                   onDoubleClick={(e) => e.stopPropagation()}
@@ -175,6 +190,7 @@ export const TabItem = React.forwardRef<HTMLDivElement, TabItemProps>(
               data-no-drag="true"
               title="Close tab"
               aria-label="Close tab"
+              onPointerDown={(e) => e.stopPropagation()}
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
@@ -195,7 +211,7 @@ export const TabItem = React.forwardRef<HTMLDivElement, TabItemProps>(
               <X size={13} strokeWidth={2.2} />
             </button>
           </ContextMenuTrigger>
-        </motion.div>
+        </Reorder.Item>
 
         {/* Custom Context Menu on Right Click */}
         <ContextMenuContent>
