@@ -133,7 +133,8 @@ pub async fn sftp_connect(
             .map_err(|e| format!("Database lock error: {}", e))?;
 
         // First attempt: look in dedicated sftp_connections table
-        let sftp_row: Option<(Vec<u8>, u16, Option<Vec<u8>>, Option<Vec<u8>>)> = conn
+        type SftpConnectionRow = (Vec<u8>, u16, Option<Vec<u8>>, Option<Vec<u8>>);
+        let sftp_row: Option<SftpConnectionRow> = conn
             .query_row(
                 "SELECT hostname_encrypted, port, username_encrypted, password_encrypted FROM sftp_connections WHERE id = ?1",
                 params![host_id],
@@ -432,9 +433,9 @@ pub async fn sftp_list_directory(
             extension.as_deref().unwrap_or("default").to_lowercase()
         };
 
-        if !icons.contains_key(&icon_key) {
-            if let Some(b64) = fs_state.icon_cache.get_or_create(&icon_key, is_dir, false) {
-                icons.insert(icon_key, b64);
+        if let std::collections::hash_map::Entry::Vacant(e) = icons.entry(icon_key) {
+            if let Some(b64) = fs_state.icon_cache.get_or_create(e.key(), is_dir, false) {
+                e.insert(b64);
             }
         }
 
@@ -522,6 +523,7 @@ async fn compute_remote_dir_size(sftp: &russh_sftp::client::SftpSession, path: &
     total
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn upload_file_chunked<F>(
     sftp: &russh_sftp::client::SftpSession,
     src: &Path,
@@ -591,6 +593,7 @@ where
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn upload_dir_recursive<'a, F>(
     sftp: &'a russh_sftp::client::SftpSession,
     src: &'a Path,
@@ -661,6 +664,7 @@ where
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn download_file_chunked<F>(
     sftp: &russh_sftp::client::SftpSession,
     src: &str,
@@ -734,6 +738,7 @@ where
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn download_dir_recursive<'a, F>(
     sftp: &'a russh_sftp::client::SftpSession,
     src: &'a str,
@@ -1034,4 +1039,115 @@ pub async fn cancel_file_transfer(
         token.cancel();
     }
     Ok(())
+}
+
+#[tauri::command]
+pub async fn sftp_create_directory(
+    sftp_manager: State<'_, SftpManager>,
+    host_id: String,
+    path: String,
+) -> Result<(), String> {
+    let active_session = {
+        let lock = sftp_manager.sessions.read().await;
+        lock.get(&host_id)
+            .cloned()
+            .ok_or_else(|| format!("SFTP session for host '{}' not found", host_id))?
+    };
+
+    active_session
+        .sftp
+        .create_dir(&path)
+        .await
+        .map_err(|e| format!("Failed to create remote directory: {}", e))
+}
+
+#[tauri::command]
+pub async fn sftp_rename(
+    sftp_manager: State<'_, SftpManager>,
+    host_id: String,
+    old_path: String,
+    new_path: String,
+) -> Result<(), String> {
+    let active_session = {
+        let lock = sftp_manager.sessions.read().await;
+        lock.get(&host_id)
+            .cloned()
+            .ok_or_else(|| format!("SFTP session for host '{}' not found", host_id))?
+    };
+
+    active_session
+        .sftp
+        .rename(&old_path, &new_path)
+        .await
+        .map_err(|e| format!("Failed to rename remote item: {}", e))
+}
+
+#[tauri::command]
+pub async fn sftp_delete_path(
+    sftp_manager: State<'_, SftpManager>,
+    host_id: String,
+    path: String,
+) -> Result<(), String> {
+    let active_session = {
+        let lock = sftp_manager.sessions.read().await;
+        lock.get(&host_id)
+            .cloned()
+            .ok_or_else(|| format!("SFTP session for host '{}' not found", host_id))?
+    };
+    let sftp = &active_session.sftp;
+
+    let meta = match sftp.metadata(&path).await {
+        Ok(m) => m,
+        Err(_) => {
+            return sftp
+                .remove_file(&path)
+                .await
+                .map_err(|e| format!("Failed to delete remote file: {}", e));
+        }
+    };
+
+    if meta.file_type().is_dir() {
+        let mut files_to_delete = Vec::new();
+        let mut dirs_to_delete = Vec::new();
+        let mut stack = vec![path.clone()];
+
+        while let Some(current) = stack.pop() {
+            if let Ok(read_dir) = sftp.read_dir(&current).await {
+                for entry in read_dir {
+                    let name = entry.file_name();
+                    if name == "." || name == ".." {
+                        continue;
+                    }
+                    let child_path = if current == "/" {
+                        format!("/{}", name)
+                    } else {
+                        format!("{}/{}", current.trim_end_matches('/'), name)
+                    };
+                    if entry.file_type().is_dir() {
+                        dirs_to_delete.push(child_path.clone());
+                        stack.push(child_path);
+                    } else {
+                        files_to_delete.push(child_path);
+                    }
+                }
+            }
+        }
+
+        for file in files_to_delete {
+            let _ = sftp.remove_file(&file).await;
+        }
+
+        dirs_to_delete.sort_by(|a, b| b.len().cmp(&a.len()));
+        for dir in dirs_to_delete {
+            let _ = sftp.remove_dir(&dir).await;
+        }
+
+        sftp.remove_dir(&path)
+            .await
+            .map_err(|e| format!("Failed to delete remote directory: {}", e))
+    } else {
+        sftp.remove_file(&path)
+            .await
+            .map_err(|e| format!("Failed to delete remote file: {}", e))
+    }
 }

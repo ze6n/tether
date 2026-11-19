@@ -226,7 +226,7 @@ pub async fn fs_list_directory(
         let target_path = match path {
             Some(ref p) if !p.trim().is_empty() => {
                 if p.starts_with("~/") || p == "~" {
-                    home.join(p.strip_prefix("~/").or(Some("")).unwrap())
+                    home.join(p.strip_prefix("~/").unwrap_or(""))
                 } else {
                     PathBuf::from(p)
                 }
@@ -349,6 +349,57 @@ pub async fn fs_list_directory(
             items,
             icons,
         })
+    })
+    .await
+    .map_err(|e| format!("Task execution error: {}", e))?
+}
+
+#[tauri::command]
+pub async fn fs_create_directory(path: String) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || {
+        let path_buf = PathBuf::from(&path);
+        if path_buf.exists() {
+            return Err("Folder already exists".to_string());
+        }
+        std::fs::create_dir(&path_buf)
+            .map_err(|e| format!("Failed to create directory: {}", e))
+    })
+    .await
+    .map_err(|e| format!("Task execution error: {}", e))?
+}
+
+#[tauri::command]
+pub async fn fs_delete_path(path: String) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || {
+        let path_buf = PathBuf::from(&path);
+        if !path_buf.exists() {
+            return Err("Target path does not exist".to_string());
+        }
+        if path_buf.is_dir() {
+            std::fs::remove_dir_all(&path_buf)
+                .map_err(|e| format!("Failed to delete directory: {}", e))
+        } else {
+            std::fs::remove_file(&path_buf)
+                .map_err(|e| format!("Failed to delete file: {}", e))
+        }
+    })
+    .await
+    .map_err(|e| format!("Task execution error: {}", e))?
+}
+
+#[tauri::command]
+pub async fn fs_rename(old_path: String, new_path: String) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || {
+        let old_p = PathBuf::from(&old_path);
+        let new_p = PathBuf::from(&new_path);
+        if !old_p.exists() {
+            return Err("Original path does not exist".to_string());
+        }
+        if new_p.exists() {
+            return Err("An item with the new name already exists".to_string());
+        }
+        std::fs::rename(&old_p, &new_p)
+            .map_err(|e| format!("Failed to rename item: {}", e))
     })
     .await
     .map_err(|e| format!("Task execution error: {}", e))?

@@ -451,7 +451,7 @@ pub fn run() {
 
             #[cfg(target_os = "macos")]
             {
-                services_macos::init_services_provider(&app.handle());
+                services_macos::init_services_provider(app.handle());
             }
 
             #[cfg(target_os = "windows")]
@@ -585,9 +585,15 @@ pub fn run() {
             vault::delete_sftp_connection,
             host_verification::respond_host_verification,
             fs_local::fs_list_directory,
+            fs_local::fs_create_directory,
+            fs_local::fs_delete_path,
+            fs_local::fs_rename,
             sftp::sftp_connect,
             sftp::sftp_disconnect,
             sftp::sftp_list_directory,
+            sftp::sftp_create_directory,
+            sftp::sftp_delete_path,
+            sftp::sftp_rename,
             sftp::start_file_transfer,
             sftp::cancel_file_transfer
         ])
