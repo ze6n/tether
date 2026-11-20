@@ -13,10 +13,10 @@ permissions:
 jobs:
   create-release:
     name: Create GitHub Release
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: useblacksmith/checkout@v1
         with:
           fetch-depth: 0
 
@@ -73,25 +73,25 @@ jobs:
       matrix:
         include:
           # macOS ARM64 (Apple Silicon)
-          - os: macos-latest
+          - os: blacksmith-12vcpu-macos-15
             platform: macos-arm64
             target: aarch64-apple-darwin
             bin_name: Tether
 
           # macOS Intel (x86_64)
-          - os: macos-latest
+          - os: blacksmith-12vcpu-macos-15
             platform: macos-intel
             target: x86_64-apple-darwin
             bin_name: Tether
 
           # Windows AMD64 (x86_64)
-          - os: windows-latest
+          - os: blacksmith-32vcpu-windows-2025
             platform: windows-amd64
             target: x86_64-pc-windows-msvc
             bin_name: Tether.exe
 
           # Linux AMD64 (x86_64)
-          - os: ubuntu-22.04
+          - os: blacksmith-32vcpu-ubuntu-2404
             platform: linux-amd64
             target: x86_64-unknown-linux-gnu
             bin_name: Tether
@@ -261,10 +261,10 @@ jobs:
   generate-updater-manifest:
     name: Generate & Publish latest.json
     needs: upload-binaries
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: useblacksmith/checkout@v1
 
       - name: Download updater metadata from GitHub Release
         shell: bash
