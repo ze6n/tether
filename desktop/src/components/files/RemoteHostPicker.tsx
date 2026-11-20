@@ -11,6 +11,10 @@ interface RemoteHostPickerProps {
   onNavigateToHosts?: () => void;
 }
 
+type RemoteConnectionItem =
+  | (StoredSftpConnection & { connectionType: "sftp" })
+  | (StoredHost & { connectionType: "ssh" });
+
 export const RemoteHostPicker: React.FC<RemoteHostPickerProps> = ({
   onSelectHost,
   connectingHostId,
@@ -20,7 +24,6 @@ export const RemoteHostPicker: React.FC<RemoteHostPickerProps> = ({
   const [sshHosts, setSshHosts] = useState<StoredHost[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
-  const [activeCategory, setActiveCategory] = useState<"sftp" | "ssh">("sftp");
 
   const loadData = async () => {
     setLoading(true);
@@ -61,12 +64,12 @@ export const RemoteHostPicker: React.FC<RemoteHostPickerProps> = ({
     };
   }, []);
 
-  const sftpCount = sftpConnections.length;
-  const sshCount = sshHosts.length;
+  const allItems: RemoteConnectionItem[] = [
+    ...sftpConnections.map((c) => ({ ...c, connectionType: "sftp" as const })),
+    ...sshHosts.map((h) => ({ ...h, connectionType: "ssh" as const })),
+  ].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
-  const currentList = activeCategory === "sftp" ? sftpConnections : sshHosts;
-
-  const filteredItems = currentList.filter((item) => {
+  const filteredItems = allItems.filter((item) => {
     const q = searchQuery.toLowerCase().trim();
     if (!q) return true;
     const labelMatch = item.label?.toLowerCase().includes(q);
@@ -96,51 +99,6 @@ export const RemoteHostPicker: React.FC<RemoteHostPickerProps> = ({
         </button>
       </div>
 
-      {/* Category Tabs: SFTP vs SSH */}
-      <div className="flex items-center gap-1 px-3 pt-2.5 pb-1 border-b border-border/30 bg-muted/5">
-        <button
-          type="button"
-          onClick={() => setActiveCategory("sftp")}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all cursor-pointer ${
-            activeCategory === "sftp"
-              ? "bg-secondary text-foreground shadow-xs border border-border/60"
-              : "text-muted-foreground hover:text-foreground hover:bg-muted/20"
-          }`}
-        >
-          <span>SFTP Connections</span>
-          <span
-            className={`text-[10px] px-1.5 py-0.2 rounded-full font-semibold ${
-              activeCategory === "sftp"
-                ? "bg-primary/20 text-primary"
-                : "bg-muted text-muted-foreground"
-            }`}
-          >
-            {sftpCount}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveCategory("ssh")}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all cursor-pointer ${
-            activeCategory === "ssh"
-              ? "bg-secondary text-foreground shadow-xs border border-border/60"
-              : "text-muted-foreground hover:text-foreground hover:bg-muted/20"
-          }`}
-        >
-          <span>SSH Hosts</span>
-          <span
-            className={`text-[10px] px-1.5 py-0.2 rounded-full font-semibold ${
-              activeCategory === "ssh"
-                ? "bg-primary/20 text-primary"
-                : "bg-muted text-muted-foreground"
-            }`}
-          >
-            {sshCount}
-          </span>
-        </button>
-      </div>
-
       {/* Search Input Bar */}
       <div className="p-3 border-b border-border/40 bg-muted/10">
         <div className="relative">
@@ -149,11 +107,7 @@ export const RemoteHostPicker: React.FC<RemoteHostPickerProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={
-              activeCategory === "sftp"
-                ? "Filter SFTP connections by name, address, or user..."
-                : "Filter SSH hosts by name or user..."
-            }
+            placeholder="Filter connections by name, host, or user..."
             className="w-full pl-8 pr-3 py-1.5 text-xs bg-muted/30 border border-border/60 rounded-md text-foreground placeholder:text-muted-foreground outline-none focus:border-ring focus:ring-1 focus:ring-ring/40 transition-colors"
           />
         </div>
@@ -168,25 +122,17 @@ export const RemoteHostPicker: React.FC<RemoteHostPickerProps> = ({
           </div>
         ) : filteredItems.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-56 text-muted-foreground gap-3 text-center px-4">
-            {activeCategory === "sftp" ? (
-              <FolderInput className="w-8 h-8 opacity-30 text-muted-foreground" />
-            ) : (
-              <Server className="w-8 h-8 opacity-30 text-muted-foreground" />
-            )}
+            <FolderInput className="w-8 h-8 opacity-30 text-muted-foreground" />
             <div className="space-y-1">
               <p className="text-xs font-medium text-foreground/80">
                 {searchQuery
                   ? "No matching connections found"
-                  : activeCategory === "sftp"
-                  ? "No saved SFTP connections"
-                  : "No saved SSH hosts"}
+                  : "No saved connections"}
               </p>
               <p className="text-[11px] text-muted-foreground">
                 {searchQuery
                   ? "Try checking your search query or clear the filter"
-                  : activeCategory === "sftp"
-                  ? "Add an SFTP connection in the dashboard to access it directly here"
-                  : "Add your server in the Hosts dashboard to start transferring files"}
+                  : "Add a host or SFTP connection in the dashboard to start transferring files"}
               </p>
             </div>
             {onNavigateToHosts && !searchQuery && (
@@ -202,13 +148,14 @@ export const RemoteHostPicker: React.FC<RemoteHostPickerProps> = ({
         ) : (
           filteredItems.map((item) => {
             const isConnecting = connectingHostId === item.id;
-            const isSftp = activeCategory === "sftp";
+            const isSftp = item.connectionType === "sftp";
             const hostAddr = "address" in item ? item.address : item.ip;
             const displayTitle = item.label || hostAddr;
+            const displaySubtitle = `${item.connectionType}, ${item.username || "root"}`;
 
             return (
               <div
-                key={item.id}
+                key={`${item.connectionType}-${item.id}`}
                 className="flex items-center justify-between p-3 rounded-lg border border-border/50 bg-card/40 hover:bg-muted/30 hover:border-border transition-all duration-150 group"
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -228,15 +175,9 @@ export const RemoteHostPicker: React.FC<RemoteHostPickerProps> = ({
                       <span className="text-xs font-semibold text-foreground truncate">
                         {displayTitle}
                       </span>
-                      {isSftp && (
-                        <span className="text-[9px] font-semibold tracking-wide uppercase px-1.5 py-0.2 rounded bg-primary/15 text-primary border border-primary/20">
-                          SFTP
-                        </span>
-                      )}
                     </div>
                     <div className="text-[11px] text-muted-foreground font-mono truncate">
-                      {item.username || "root"}@{hostAddr}
-                      {item.port && item.port !== 22 ? `:${item.port}` : ""}
+                      {displaySubtitle}
                     </div>
                   </div>
                 </div>
