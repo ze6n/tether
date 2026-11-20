@@ -125,6 +125,67 @@ export const RemoteFileManager: React.FC<RemoteFileManagerProps> = ({
     }
   };
 
+  const handleCreateFolder = async (name: string) => {
+    if (!listing || !connectedHost) return;
+    const newPath =
+      listing.current_path === "/"
+        ? `/${name}`
+        : `${listing.current_path.replace(/\/+$/, "")}/${name}`;
+    try {
+      await invoke("sftp_create_directory", {
+        hostId: connectedHost.id,
+        path: newPath,
+      });
+      await fetchDir(listing.current_path, showHidden);
+    } catch (err: any) {
+      console.error("Failed to create remote directory:", err);
+      setErrorMsg(
+        typeof err === "string" ? err : err.message || "Failed to create remote directory"
+      );
+      throw err;
+    }
+  };
+
+  const handleDeleteItem = async (item: RemoteFileItem) => {
+    if (!listing || !connectedHost) return;
+    try {
+      await invoke("sftp_delete_path", {
+        hostId: connectedHost.id,
+        path: item.path,
+      });
+      await fetchDir(listing.current_path, showHidden);
+    } catch (err: any) {
+      console.error("Failed to delete remote item:", err);
+      setErrorMsg(
+        typeof err === "string" ? err : err.message || "Failed to delete remote item"
+      );
+      throw err;
+    }
+  };
+
+  const handleRenameItem = async (item: RemoteFileItem, newName: string) => {
+    if (!listing || !connectedHost) return;
+    const parent =
+      listing.current_path === "/"
+        ? ""
+        : listing.current_path.replace(/\/+$/, "");
+    const newPath = `${parent}/${newName}`;
+    try {
+      await invoke("sftp_rename", {
+        hostId: connectedHost.id,
+        oldPath: item.path,
+        newPath,
+      });
+      await fetchDir(listing.current_path, showHidden);
+    } catch (err: any) {
+      console.error("Failed to rename remote item:", err);
+      setErrorMsg(
+        typeof err === "string" ? err : err.message || "Failed to rename remote item"
+      );
+      throw err;
+    }
+  };
+
   const handleToggleHidden = () => {
     const nextHidden = !showHidden;
     setShowHidden(nextHidden);
@@ -254,6 +315,10 @@ export const RemoteFileManager: React.FC<RemoteFileManagerProps> = ({
         isDropTarget={isDropTarget}
         onDragStartItems={onDragStartRemote}
         onDropOnPane={handleDrop}
+        onRefresh={handleRefresh}
+        onCreateFolder={handleCreateFolder}
+        onDeleteItem={handleDeleteItem}
+        onRenameItem={handleRenameItem}
       />
     </div>
   );

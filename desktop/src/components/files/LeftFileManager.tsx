@@ -102,6 +102,51 @@ export const LeftFileManager: React.FC<LeftFileManagerProps> = ({
     }
   };
 
+  const handleCreateFolder = async (name: string) => {
+    if (!listing) return;
+    const newPath =
+      listing.current_path === "/"
+        ? `/${name}`
+        : `${listing.current_path.replace(/\/+$/, "")}/${name}`;
+    try {
+      await invoke("fs_create_directory", { path: newPath });
+      await fetchDir(listing.current_path, showHidden);
+    } catch (err: any) {
+      console.error("Failed to create folder:", err);
+      setErrorMsg(typeof err === "string" ? err : err.message || "Failed to create folder");
+      throw err;
+    }
+  };
+
+  const handleDeleteItem = async (item: LocalFileItem) => {
+    if (!listing) return;
+    try {
+      await invoke("fs_delete_path", { path: item.path });
+      await fetchDir(listing.current_path, showHidden);
+    } catch (err: any) {
+      console.error("Failed to delete item:", err);
+      setErrorMsg(typeof err === "string" ? err : err.message || "Failed to delete item");
+      throw err;
+    }
+  };
+
+  const handleRenameItem = async (item: LocalFileItem, newName: string) => {
+    if (!listing) return;
+    const parent =
+      listing.current_path === "/"
+        ? ""
+        : listing.current_path.replace(/\/+$/, "");
+    const newPath = `${parent}/${newName}`;
+    try {
+      await invoke("fs_rename", { oldPath: item.path, newPath });
+      await fetchDir(listing.current_path, showHidden);
+    } catch (err: any) {
+      console.error("Failed to rename item:", err);
+      setErrorMsg(typeof err === "string" ? err : err.message || "Failed to rename item");
+      throw err;
+    }
+  };
+
   const handleToggleHidden = () => {
     const nextHidden = !showHidden;
     setShowHidden(nextHidden);
@@ -184,6 +229,10 @@ export const LeftFileManager: React.FC<LeftFileManagerProps> = ({
         isDropTarget={isDropTarget}
         onDragStartItems={onDragStartLocal}
         onDropOnPane={handleDrop}
+        onRefresh={handleRefresh}
+        onCreateFolder={handleCreateFolder}
+        onDeleteItem={handleDeleteItem}
+        onRenameItem={handleRenameItem}
       />
     </div>
   );
