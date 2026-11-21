@@ -30,7 +30,7 @@ export function getStoredFontSize(): number {
       return DEFAULT_FONT_SIZE;
     }
     return parsed;
-  } catch (_) {
+  } catch {
     return DEFAULT_FONT_SIZE;
   }
 }
@@ -127,7 +127,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
       terminal.options.fontSize = nextSize;
       try {
         localStorage.setItem(TERMINAL_FONT_SIZE_KEY, nextSize.toString());
-      } catch (_) {}
+      } catch {}
 
       // Notify any other active/background terminal tabs to synchronize font size
       window.dispatchEvent(
@@ -140,7 +140,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
           const cols = Math.max(20, terminal.cols || 80);
           const rows = Math.max(5, terminal.rows || 24);
           invoke("resize_pty", { id: tabId, cols, rows }).catch(console.error);
-        } catch (_) {}
+        } catch {}
       }
     };
     applyZoomRef.current = applyZoom;
@@ -157,7 +157,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
             const cols = Math.max(20, terminal.cols || 80);
             const rows = Math.max(5, terminal.rows || 24);
             invoke("resize_pty", { id: tabId, cols, rows }).catch(console.error);
-          } catch (_) {}
+          } catch {}
         }
       }
     };
@@ -411,7 +411,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
     // Measure initial layout
     try {
       fitAddon.fit();
-    } catch (_) {}
+    } catch {}
 
     const initialCols = Math.max(20, terminal.cols || 80);
     const initialRows = Math.max(5, terminal.rows || 24);
@@ -502,7 +502,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
           const cols = Math.max(20, terminal.cols || 80);
           const rows = Math.max(5, terminal.rows || 24);
           invoke("resize_pty", { id: tabId, cols, rows }).catch(console.error);
-        } catch (_) {}
+        } catch {}
       }
     });
 
@@ -580,7 +580,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
         try {
           fitAddonRef.current?.fit();
           terminalRef.current?.focus();
-        } catch (_) {}
+        } catch {}
       }, 50);
       return () => clearTimeout(timer);
     }

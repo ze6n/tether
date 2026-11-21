@@ -16,7 +16,7 @@ interface KnownHostsViewProps {
   onConnectHost?: (host: StoredHost) => void;
 }
 
-export function KnownHostsView({ onConnectHost: _ }: KnownHostsViewProps) {
+export function KnownHostsView(_props: KnownHostsViewProps) {
   const [knownHosts, setKnownHosts] = useState<StoredKnownHost[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [hostToDelete, setHostToDelete] = useState<StoredKnownHost | null>(null);
