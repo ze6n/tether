@@ -111,10 +111,8 @@ pub fn get_keys(db: State<'_, DbState>) -> Result<Vec<StoredKeySummary>, String>
         .map_err(|e| format!("Query failed: {}", e))?;
 
     let mut list = Vec::new();
-    for row in rows {
-        if let Ok(key) = row {
-            list.push(key);
-        }
+    for key in rows.flatten() {
+        list.push(key);
     }
     Ok(list)
 }
@@ -271,44 +269,42 @@ pub fn get_hosts(
         .map_err(|e| format!("Query failed: {}", e))?;
 
     let mut list = Vec::new();
-    for row in rows {
-        if let Ok((id, label, port, host_blob, user_blob, pass_blob, key_id, os_name, created_at)) = row {
-            let ip = vault
+    for (id, label, port, host_blob, user_blob, pass_blob, key_id, os_name, created_at) in rows.flatten() {
+        let ip = vault
+            .0
+            .decrypt(&host_blob)
+            .map(|dec| String::from_utf8_lossy(&dec).to_string())
+            .unwrap_or_else(|_| "decryption_error".to_string());
+
+        let username = match user_blob {
+            Some(blob) if !blob.is_empty() => vault
                 .0
-                .decrypt(&host_blob)
+                .decrypt(&blob)
                 .map(|dec| String::from_utf8_lossy(&dec).to_string())
-                .unwrap_or_else(|_| "decryption_error".to_string());
+                .ok(),
+            _ => None,
+        };
 
-            let username = match user_blob {
-                Some(blob) if !blob.is_empty() => vault
-                    .0
-                    .decrypt(&blob)
-                    .map(|dec| String::from_utf8_lossy(&dec).to_string())
-                    .ok(),
-                _ => None,
-            };
+        let password = match pass_blob {
+            Some(blob) if !blob.is_empty() => vault
+                .0
+                .decrypt(&blob)
+                .map(|dec| String::from_utf8_lossy(&dec).to_string())
+                .ok(),
+            _ => None,
+        };
 
-            let password = match pass_blob {
-                Some(blob) if !blob.is_empty() => vault
-                    .0
-                    .decrypt(&blob)
-                    .map(|dec| String::from_utf8_lossy(&dec).to_string())
-                    .ok(),
-                _ => None,
-            };
-
-            list.push(StoredHostDto {
-                id,
-                ip,
-                label,
-                port,
-                username,
-                password,
-                key_id,
-                os_name,
-                created_at,
-            });
-        }
+        list.push(StoredHostDto {
+            id,
+            ip,
+            label,
+            port,
+            username,
+            password,
+            key_id,
+            os_name,
+            created_at,
+        });
     }
 
     Ok(list)
@@ -439,43 +435,41 @@ pub fn get_sftp_connections(
         .map_err(|e| format!("Query failed: {}", e))?;
 
     let mut list = Vec::new();
-    for row in rows {
-        if let Ok((id, label, port, host_blob, user_blob, pass_blob, os_name, created_at)) = row {
-            let address = vault
+    for (id, label, port, host_blob, user_blob, pass_blob, os_name, created_at) in rows.flatten() {
+        let address = vault
+            .0
+            .decrypt(&host_blob)
+            .map(|dec| String::from_utf8_lossy(&dec).to_string())
+            .unwrap_or_else(|_| "decryption_error".to_string());
+
+        let username = match user_blob {
+            Some(blob) if !blob.is_empty() => vault
                 .0
-                .decrypt(&host_blob)
+                .decrypt(&blob)
                 .map(|dec| String::from_utf8_lossy(&dec).to_string())
-                .unwrap_or_else(|_| "decryption_error".to_string());
+                .ok(),
+            _ => None,
+        };
 
-            let username = match user_blob {
-                Some(blob) if !blob.is_empty() => vault
-                    .0
-                    .decrypt(&blob)
-                    .map(|dec| String::from_utf8_lossy(&dec).to_string())
-                    .ok(),
-                _ => None,
-            };
+        let password = match pass_blob {
+            Some(blob) if !blob.is_empty() => vault
+                .0
+                .decrypt(&blob)
+                .map(|dec| String::from_utf8_lossy(&dec).to_string())
+                .ok(),
+            _ => None,
+        };
 
-            let password = match pass_blob {
-                Some(blob) if !blob.is_empty() => vault
-                    .0
-                    .decrypt(&blob)
-                    .map(|dec| String::from_utf8_lossy(&dec).to_string())
-                    .ok(),
-                _ => None,
-            };
-
-            list.push(StoredSftpConnectionDto {
-                id,
-                address,
-                label,
-                port,
-                username,
-                password,
-                os_name,
-                created_at,
-            });
-        }
+        list.push(StoredSftpConnectionDto {
+            id,
+            address,
+            label,
+            port,
+            username,
+            password,
+            os_name,
+            created_at,
+        });
     }
 
     Ok(list)
@@ -671,24 +665,22 @@ pub fn get_known_hosts(
         .map_err(|e| format!("Query failed: {}", e))?;
 
     let mut list = Vec::new();
-    for row in rows {
-        if let Ok((id, host_blob, port, key_type, public_key, fingerprint, created_at)) = row {
-            let hostname = vault
-                .0
-                .decrypt(&host_blob)
-                .map(|dec| String::from_utf8_lossy(&dec).to_string())
-                .unwrap_or_else(|_| "decryption_error".to_string());
+    for (id, host_blob, port, key_type, public_key, fingerprint, created_at) in rows.flatten() {
+        let hostname = vault
+            .0
+            .decrypt(&host_blob)
+            .map(|dec| String::from_utf8_lossy(&dec).to_string())
+            .unwrap_or_else(|_| "decryption_error".to_string());
 
-            list.push(StoredKnownHost {
-                id,
-                hostname,
-                port,
-                key_type,
-                public_key,
-                fingerprint,
-                created_at,
-            });
-        }
+        list.push(StoredKnownHost {
+            id,
+            hostname,
+            port,
+            key_type,
+            public_key,
+            fingerprint,
+            created_at,
+        });
     }
 
     Ok(list)

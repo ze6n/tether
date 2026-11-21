@@ -107,3 +107,9 @@ impl VaultKeyManager {
         Ok(Zeroizing::new(decrypted))
     }
 }
+
+impl Default for VaultKeyManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}

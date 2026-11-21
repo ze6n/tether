@@ -136,6 +136,7 @@ impl Handler for ClientHandler {
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn spawn_ssh_session(
     app: AppHandle,
     ssh_manager: State<'_, SshSessionManager>,
