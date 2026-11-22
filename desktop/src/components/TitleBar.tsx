@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect } from "react";
-import { Home, Folder, Plus } from "lucide-react";
+import { Home, Folder, Plus, PanelRight } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AnimatePresence, motion, Reorder } from "motion/react";
 import { Tab } from "../types";
@@ -17,6 +17,8 @@ const MIN_INACTIVE = 68;
 const TAB_GAP = 6;
 const PLUS_BUTTON_WIDTH = 28;
 const PLUS_GAP = 6;
+const TOGGLE_BUTTON_WIDTH = 28;
+const TOGGLE_GAP = 6;
 const MIN_DRAG_BUFFER = 8; // Minimal buffer to allow tabs to use full titlebar width
 const FIXED_DEFAULT_TABS_WIDTH = 205; // Home tab + File Transfer tab + gaps + divider
 const WINDOW_CONTROLS_WIDTH = isMac ? 0 : 138; // 3 x 46px buttons on Windows
@@ -30,6 +32,8 @@ interface TitleBarProps {
   onRenameTab?: (id: string, newTitle: string) => void;
   onReorderTabs: (tabs: Tab[]) => void;
   onNewTab: () => void;
+  isTerminalSidebarOpen?: boolean;
+  onToggleTerminalSidebar?: () => void;
 }
 
 export const TitleBar: React.FC<TitleBarProps> = ({
@@ -41,6 +45,8 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   onRenameTab,
   onReorderTabs,
   onNewTab,
+  isTerminalSidebarOpen,
+  onToggleTerminalSidebar,
 }) => {
   const headerRef = useRef<HTMLElement>(null);
   const [headerWidth, setHeaderWidth] = useState<number>(800);
@@ -70,12 +76,14 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   const paddingLeft = 12;
   const paddingRight = isMac ? 12 : 0;
   const paddingX = paddingLeft + paddingRight;
+  const toggleWidth = isTerminal ? TOGGLE_BUTTON_WIDTH + TOGGLE_GAP : 0;
   const fixedOverhead =
     trafficLightsWidth +
     FIXED_DEFAULT_TABS_WIDTH +
     paddingX +
     PLUS_BUTTON_WIDTH +
     PLUS_GAP +
+    toggleWidth +
     WINDOW_CONTROLS_WIDTH +
     MIN_DRAG_BUFFER;
   const availableTabsWidth = Math.max(80, headerWidth - fixedOverhead);
@@ -451,6 +459,33 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       {/* 4. Window Drag Region on the remaining right side */}
       <div className="flex-1 min-w-[8px] h-full" />
 
+      {/* 5. Terminal Sidebar Toggle Button */}
+      {isTerminal && (
+        <div
+          className="flex items-center shrink-0 mr-1"
+          data-no-drag="true"
+          style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+        >
+          <button
+            type="button"
+            data-no-drag="true"
+            title={isTerminalSidebarOpen ? "Hide Sidebar" : "Show Sidebar"}
+            aria-label="Toggle Terminal Sidebar"
+            onClick={onToggleTerminalSidebar}
+            className={`
+              w-[28px] h-[28px] flex items-center justify-center rounded-lg transition-colors cursor-pointer
+              ${
+                isTerminalSidebarOpen
+                  ? "bg-white/[0.12] text-white border border-white/[0.10] shadow-sm"
+                  : "text-neutral-400 hover:text-white hover:bg-white/[0.08] border border-transparent"
+              }
+            `}
+            style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+          >
+            <PanelRight size={15} strokeWidth={2} />
+          </button>
+        </div>
+      )}
 
       {/* 6. Window Controls (Windows / non-macOS) */}
       {!isMac && <WindowControls />}

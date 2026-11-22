@@ -20,6 +20,23 @@ function App() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [activeVerification, setActiveVerification] = useState<HostVerificationRequest | null>(null);
   const [pendingSftpHost, setPendingSftpHost] = useState<RemoteHostTarget | null>(null);
+  const [isTerminalSidebarOpen, setIsTerminalSidebarOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("ssh_client_terminal_sidebar_open") === "true";
+    } catch {
+      return false;
+    }
+  });
+
+  const handleToggleTerminalSidebar = useCallback(() => {
+    setIsTerminalSidebarOpen((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("ssh_client_terminal_sidebar_open", String(next));
+      } catch {}
+      return next;
+    });
+  }, []);
 
   const openFolderTab = useCallback((folderPath: string) => {
     if (!folderPath) return;
@@ -259,6 +276,8 @@ function App() {
         onRenameTab={handleTitleChange}
         onReorderTabs={handleReorderTabs}
         onNewTab={handleNewTab}
+        isTerminalSidebarOpen={isTerminalSidebarOpen}
+        onToggleTerminalSidebar={handleToggleTerminalSidebar}
       />
 
       <main className="main-content bg-background text-foreground relative w-full h-full overflow-hidden">
@@ -277,6 +296,8 @@ function App() {
                 hostId={t.hostId}
                 cwd={t.cwd}
                 isActive={activeTabId === t.id}
+                isSidebarOpen={isTerminalSidebarOpen}
+                onCloseSidebar={() => setIsTerminalSidebarOpen(false)}
                 onExit={() => closeTabById(t.id)}
                 onTitleChange={(title) => handleTitleChange(t.id, title)}
               />

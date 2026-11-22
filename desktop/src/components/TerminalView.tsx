@@ -3,12 +3,15 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { AnimatePresence, motion } from "motion/react";
 
 interface TerminalViewProps {
   tabId: string;
   hostId?: string;
   cwd?: string;
   isActive: boolean;
+  isSidebarOpen?: boolean;
+  onCloseSidebar?: () => void;
   onExit?: () => void;
   onTitleChange?: (title: string) => void;
 }
@@ -40,6 +43,8 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
   hostId,
   cwd,
   isActive,
+  isSidebarOpen = false,
+  onCloseSidebar,
   onExit,
   onTitleChange,
 }) => {
@@ -586,10 +591,50 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
     }
   }, [isActive]);
 
+  // Re-fit terminal when sidebar opens/closes to adapt column geometry immediately
+  useEffect(() => {
+    if (containerRef.current && fitAddonRef.current && terminalRef.current) {
+      const fit = () => {
+        try {
+          fitAddonRef.current?.fit();
+          const cols = Math.max(20, terminalRef.current?.cols || 80);
+          const rows = Math.max(5, terminalRef.current?.rows || 24);
+          invoke("resize_pty", { id: tabId, cols, rows }).catch(console.error);
+        } catch {}
+      };
+      const t1 = setTimeout(fit, 60);
+      const t2 = setTimeout(fit, 250);
+      return () => {
+        clearTimeout(t1);
+        clearTimeout(t2);
+      };
+    }
+  }, [isSidebarOpen, tabId]);
+
   return (
-    <div
-      ref={containerRef}
-      className="terminal-container w-full h-full p-2 bg-[#0c0a09] overflow-hidden"
-    />
+    <div className="flex w-full h-full overflow-hidden bg-[#0c0a09]">
+      <div
+        ref={containerRef}
+        className="terminal-container flex-1 h-full min-w-0 p-2 overflow-hidden"
+      />
+      <AnimatePresence>
+        {isSidebarOpen && (
+          <motion.aside
+            initial={{ opacity: 0, x: 20, scale: 0.98 }}
+            animate={{ opacity: 1, x: 0, scale: 1 }}
+            exit={{ opacity: 0, x: 20, scale: 0.98 }}
+            transition={{
+              type: "spring",
+              stiffness: 420,
+              damping: 30,
+              mass: 0.8,
+            }}
+            className="w-80 my-2.5 mr-2.5 rounded-2xl border border-white/[0.10] bg-[#141211]/92 backdrop-blur-xl shadow-2xl shadow-black/70 flex flex-col shrink-0 overflow-hidden"
+          >
+            {/* Terminal sidebar */}
+          </motion.aside>
+        )}
+      </AnimatePresence>
+    </div>
   );
 };
