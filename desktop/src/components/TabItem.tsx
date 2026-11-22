@@ -26,6 +26,7 @@ export const TerminalBadge: React.FC<{ size?: number }> = ({ size = 16 }) => (
 interface TabItemProps {
   tab: Tab;
   isActive: boolean;
+  isTerminalMode?: boolean;
   targetWidth: number;
   onSelect: (id: string) => void;
   onClose: (id: string, e: React.MouseEvent) => void;
@@ -33,7 +34,7 @@ interface TabItemProps {
 }
 
 export const TabItem = React.forwardRef<HTMLDivElement, TabItemProps>(
-  ({ tab, isActive, targetWidth, onSelect, onClose, onRename }, ref) => {
+  ({ tab, isActive, isTerminalMode, targetWidth, onSelect, onClose, onRename }, ref) => {
     const [isEditing, setIsEditing] = useState(false);
     const [editTitle, setEditTitle] = useState(tab.title);
     const inputRef = useRef<HTMLInputElement>(null);
@@ -121,7 +122,11 @@ export const TabItem = React.forwardRef<HTMLDivElement, TabItemProps>(
             px-2 transition-colors duration-150
             ${
               isActive
-                ? "bg-white/[0.10] border border-white/[0.08] shadow-sm text-white"
+                ? isTerminalMode
+                  ? "bg-[#1c1917] border border-white/10 shadow-sm text-white"
+                  : "bg-white/[0.10] border border-white/[0.08] shadow-sm text-white"
+                : isTerminalMode
+                ? "bg-transparent hover:bg-white/[0.05] border border-transparent hover:border-white/[0.05] text-neutral-400 hover:text-neutral-200"
                 : "bg-white/[0.04] hover:bg-white/[0.08] border border-transparent hover:border-white/[0.05] text-neutral-400 hover:text-neutral-200"
             }
           `}

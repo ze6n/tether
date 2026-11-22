@@ -50,6 +50,9 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
 
+  const activeTab = tabs.find((t) => t.id === activeTabId);
+  const isTerminal = activeTab?.type === "terminal";
+
   // Measure titlebar width in real-time on window resize
   useEffect(() => {
     if (!headerRef.current) return;
@@ -271,6 +274,8 @@ export const TitleBar: React.FC<TitleBarProps> = ({
     <header
       ref={headerRef}
       className={`custom-titlebar flex items-center h-[40px] relative select-none pl-3 ${
+        isTerminal ? "is-terminal" : ""
+      } ${
         isMac ? "pr-3" : "pr-0"
       }`}
       onMouseDown={handleMouseDown}
@@ -314,6 +319,8 @@ export const TitleBar: React.FC<TitleBarProps> = ({
             ${
               activeTabId === "home"
                 ? "bg-white/[0.10] border border-white/[0.08] shadow-sm text-white"
+                : isTerminal
+                ? "bg-transparent hover:bg-white/[0.05] border border-transparent hover:border-white/[0.05] text-neutral-400 hover:text-neutral-200"
                 : "bg-white/[0.04] hover:bg-white/[0.08] border border-transparent hover:border-white/[0.05] text-neutral-400 hover:text-neutral-200"
             }
           `}
@@ -335,6 +342,8 @@ export const TitleBar: React.FC<TitleBarProps> = ({
             ${
               activeTabId === "file-transfer"
                 ? "bg-white/[0.10] border border-white/[0.08] shadow-sm text-white"
+                : isTerminal
+                ? "bg-transparent hover:bg-white/[0.05] border border-transparent hover:border-white/[0.05] text-neutral-400 hover:text-neutral-200"
                 : "bg-white/[0.04] hover:bg-white/[0.08] border border-transparent hover:border-white/[0.05] text-neutral-400 hover:text-neutral-200"
             }
           `}
@@ -358,7 +367,11 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           >
             {/* Left Fade Mask (Persistent with smooth opacity transition) */}
             <div
-              className={`pointer-events-none absolute left-0 top-0 bottom-0 w-5 z-20 bg-gradient-to-r from-[color-mix(in_oklab,var(--sidebar)_90%,transparent)] to-transparent rounded-l-lg transition-opacity duration-150 ${
+              className={`pointer-events-none absolute left-0 top-0 bottom-0 w-5 z-20 bg-gradient-to-r ${
+                isTerminal
+                  ? "from-[#0c0a09]"
+                  : "from-[color-mix(in_oklab,var(--sidebar)_90%,transparent)]"
+              } to-transparent rounded-l-lg transition-opacity duration-150 ${
                 canScrollLeft ? "opacity-100" : "opacity-0"
               }`}
               aria-hidden="true"
@@ -383,6 +396,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
                       ref={isActive ? activeTabRef : undefined}
                       tab={tab}
                       isActive={isActive}
+                      isTerminalMode={isTerminal}
                       targetWidth={isActive ? activeTabWidth : inactiveTabWidth}
                       onSelect={onSelectTab}
                       onClose={onCloseTab}
@@ -395,7 +409,11 @@ export const TitleBar: React.FC<TitleBarProps> = ({
 
             {/* Right Fade Mask (Persistent with smooth opacity transition) */}
             <div
-              className={`pointer-events-none absolute right-0 top-0 bottom-0 w-5 z-20 bg-gradient-to-l from-[color-mix(in_oklab,var(--sidebar)_90%,transparent)] to-transparent rounded-r-lg transition-opacity duration-150 ${
+              className={`pointer-events-none absolute right-0 top-0 bottom-0 w-5 z-20 bg-gradient-to-l ${
+                isTerminal
+                  ? "from-[#0c0a09]"
+                  : "from-[color-mix(in_oklab,var(--sidebar)_90%,transparent)]"
+              } to-transparent rounded-r-lg transition-opacity duration-150 ${
                 canScrollRight ? "opacity-100" : "opacity-0"
               }`}
               aria-hidden="true"
