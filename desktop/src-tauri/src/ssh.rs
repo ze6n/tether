@@ -22,6 +22,7 @@ pub enum SshCommand {
 pub struct SshSession {
     sender: mpsc::UnboundedSender<SshCommand>,
     closed_explicitly: Arc<AtomicBool>,
+    pub handle: Arc<russh::client::Handle<ClientHandler>>,
 }
 
 #[derive(Clone, Default)]
@@ -34,6 +35,11 @@ impl SshSessionManager {
         Self {
             sessions: Arc::new(Mutex::new(HashMap::new())),
         }
+    }
+
+    pub fn get_handle(&self, id: &str) -> Option<Arc<russh::client::Handle<ClientHandler>>> {
+        let lock = self.sessions.lock().ok()?;
+        lock.get(id).map(|s| s.handle.clone())
     }
 
     pub fn contains(&self, id: &str) -> bool {
@@ -397,14 +403,17 @@ pub async fn spawn_ssh_session(
 
     println!("[SSH] Remote shell started for session {}", id);
 
+    let session = Arc::new(session);
+
     // Method 2: Active remote probe via background exec channel if OS is still unresolved
     if existing_os.is_none() {
         let bg_app = app.clone();
         let bg_host_id = host_id.clone();
         let bg_tab_id = id.clone();
+        let probe_session = session.clone();
         tokio::spawn(async move {
             println!("[SSH] Launching active background OS probe for host '{}'", bg_host_id);
-            if let Some(detected_os) = crate::os_detector::detect_os_via_exec(&session).await {
+            if let Some(detected_os) = crate::os_detector::detect_os_via_exec(&probe_session).await {
                 println!("[SSH] Active probe detected OS: '{}' for host '{}'", detected_os, bg_host_id);
                 if let Some(db_state) = bg_app.try_state::<crate::db::DbState>() {
                     if let Ok(conn) = db_state.0.lock() {
@@ -442,6 +451,7 @@ pub async fn spawn_ssh_session(
             SshSession {
                 sender: tx,
                 closed_explicitly: closed_explicitly.clone(),
+                handle: session.clone(),
             },
         );
     }

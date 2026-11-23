@@ -1,6 +1,7 @@
 pub mod fs_local;
 pub mod crypto;
 pub mod db;
+pub mod history;
 pub mod host_verification;
 pub mod os_detector;
 pub mod pty;
@@ -568,6 +569,7 @@ pub fn run() {
             pty::resize_pty,
             pty::close_pty,
             ssh::spawn_ssh_session,
+            history::get_terminal_history,
             vault::get_keys,
             vault::get_key_private,
             vault::save_key,
