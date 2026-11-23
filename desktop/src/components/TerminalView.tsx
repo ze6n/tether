@@ -4,6 +4,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { AnimatePresence, motion } from "motion/react";
+import { TerminalSidebar } from "./terminal/TerminalSidebar";
 
 interface TerminalViewProps {
   tabId: string;
@@ -631,7 +632,14 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
             }}
             className="w-80 my-2.5 mr-2.5 rounded-2xl border border-white/[0.10] bg-[#141211]/92 backdrop-blur-xl shadow-2xl shadow-black/70 flex flex-col shrink-0 overflow-hidden"
           >
-            {/* Terminal sidebar */}
+            <TerminalSidebar
+              tabId={tabId}
+              hostId={hostId}
+              onInsertCommand={(command) => {
+                invoke("write_pty", { id: tabId, data: command }).catch(console.error);
+              }}
+              onClose={onCloseSidebar}
+            />
           </motion.aside>
         )}
       </AnimatePresence>
