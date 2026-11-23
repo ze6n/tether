@@ -408,22 +408,26 @@ fn setup_window_fullscreen_listeners(window: &tauri::WebviewWindow) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            use tauri::{Emitter, Manager};
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.unminimize();
-                let _ = window.set_focus();
+    let builder = tauri::Builder::default();
+
+    #[cfg(not(debug_assertions))]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+        use tauri::{Emitter, Manager};
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.show();
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        }
+        for arg in argv.into_iter().skip(1) {
+            let p = std::path::Path::new(&arg);
+            if p.is_dir() {
+                let _ = app.emit("open-folder-tab", arg);
+                break;
             }
-            for arg in argv.into_iter().skip(1) {
-                let p = std::path::Path::new(&arg);
-                if p.is_dir() {
-                    let _ = app.emit("open-folder-tab", arg);
-                    break;
-                }
-            }
-        }))
+        }
+    }));
+
+    builder
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(
