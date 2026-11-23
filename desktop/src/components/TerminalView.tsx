@@ -111,6 +111,60 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
     terminal.loadAddon(fitAddon);
     terminal.open(container);
 
+    // Override FitAddon proposeDimensions to account for container padding and eliminate partial row rendering
+    fitAddon.proposeDimensions = () => {
+      if (!terminal.element || !terminal.element.parentElement) {
+        return undefined;
+      }
+      const core = (terminal as any)._core;
+      const dims = core?._renderService?.dimensions;
+      if (!dims || dims.css.cell.width === 0 || dims.css.cell.height === 0) {
+        return undefined;
+      }
+
+      const parent = terminal.element.parentElement;
+      const parentStyle = window.getComputedStyle(parent);
+      const parentPadTop = parseFloat(parentStyle.paddingTop) || 0;
+      const parentPadBottom = parseFloat(parentStyle.paddingBottom) || 0;
+      const parentPadLeft = parseFloat(parentStyle.paddingLeft) || 0;
+      const parentPadRight = parseFloat(parentStyle.paddingRight) || 0;
+
+      const termStyle = window.getComputedStyle(terminal.element);
+      const termPadTop = parseFloat(termStyle.paddingTop) || 0;
+      const termPadBottom = parseFloat(termStyle.paddingBottom) || 0;
+      const termPadLeft = parseFloat(termStyle.paddingLeft) || 0;
+      const termPadRight = parseFloat(termStyle.paddingRight) || 0;
+
+      const scrollbarWidth =
+        terminal.options.scrollback === 0
+          ? 0
+          : (terminal.options as any).overviewRuler?.width || 14;
+
+      const availHeight =
+        parent.clientHeight -
+        parentPadTop -
+        parentPadBottom -
+        termPadTop -
+        termPadBottom;
+
+      const availWidth =
+        parent.clientWidth -
+        parentPadLeft -
+        parentPadRight -
+        termPadLeft -
+        termPadRight -
+        scrollbarWidth;
+
+      if (availHeight <= 0 || availWidth <= 0) {
+        return undefined;
+      }
+
+      const cols = Math.max(20, Math.floor(availWidth / dims.css.cell.width));
+      const rows = Math.max(5, Math.floor(availHeight / dims.css.cell.height));
+
+      return { cols, rows };
+    };
+
     terminalRef.current = terminal;
     fitAddonRef.current = fitAddon;
 
@@ -585,12 +639,15 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
       const timer = setTimeout(() => {
         try {
           fitAddonRef.current?.fit();
+          const cols = Math.max(20, terminalRef.current?.cols || 80);
+          const rows = Math.max(5, terminalRef.current?.rows || 24);
+          invoke("resize_pty", { id: tabId, cols, rows }).catch(console.error);
           terminalRef.current?.focus();
         } catch {}
       }, 50);
       return () => clearTimeout(timer);
     }
-  }, [isActive]);
+  }, [isActive, tabId]);
 
   // Re-fit terminal when sidebar opens/closes to adapt column geometry immediately
   useEffect(() => {
