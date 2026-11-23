@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Terminal, Search, Server } from "lucide-react";
+import { Terminal, Search } from "lucide-react";
+import { OsIcon } from "./OsIcon";
 import { loadSavedHosts } from "./dashboard/HostsView";
 import type { StoredHost } from "../types";
 
@@ -149,9 +150,7 @@ export const NewTabSearch: React.FC<NewTabSearchProps> = ({
                 `}
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-7 h-7 rounded-md bg-blue-600/30 border border-blue-500/30 flex items-center justify-center text-blue-400 shrink-0">
-                    <Server size={14} strokeWidth={2} />
-                  </div>
+                  <OsIcon os={host.osName} size="sm" className="shrink-0 shadow-xs" />
                   <div className="flex flex-col text-left truncate">
                     <span className="text-xs font-medium text-white tracking-wide truncate">
                       {title}
