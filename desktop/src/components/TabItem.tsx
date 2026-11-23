@@ -28,13 +28,26 @@ interface TabItemProps {
   isActive: boolean;
   isTerminalMode?: boolean;
   targetWidth: number;
+  canDrag?: boolean;
   onSelect: (id: string) => void;
   onClose: (id: string, e: React.MouseEvent) => void;
   onRename?: (id: string, newTitle: string) => void;
 }
 
 export const TabItem = React.forwardRef<HTMLDivElement, TabItemProps>(
-  ({ tab, isActive, isTerminalMode, targetWidth, onSelect, onClose, onRename }, ref) => {
+  (
+    {
+      tab,
+      isActive,
+      isTerminalMode,
+      targetWidth,
+      canDrag = false,
+      onSelect,
+      onClose,
+      onRename,
+    },
+    ref
+  ) => {
     const [isEditing, setIsEditing] = useState(false);
     const [editTitle, setEditTitle] = useState(tab.title);
     const inputRef = useRef<HTMLInputElement>(null);
@@ -76,11 +89,12 @@ export const TabItem = React.forwardRef<HTMLDivElement, TabItemProps>(
           value={tab}
           id={tab.id}
           ref={ref}
-          layout
+          layout={canDrag ? true : undefined}
+          drag={canDrag ? "x" : false}
+          dragListener={canDrag && !isEditing}
           role="tab"
           aria-selected={isActive}
           data-no-drag="true"
-          dragListener={!isEditing}
           initial={{ opacity: 0, width: 0, scale: 0.9 }}
           animate={{
             opacity: 1,
@@ -92,11 +106,15 @@ export const TabItem = React.forwardRef<HTMLDivElement, TabItemProps>(
             width: 0,
             scale: 0.9,
           }}
-          whileDrag={{
-            scale: 1.02,
-            zIndex: 50,
-            boxShadow: "0 8px 20px rgba(0,0,0,0.45)",
-          }}
+          whileDrag={
+            canDrag
+              ? {
+                  scale: 1.02,
+                  zIndex: 50,
+                  boxShadow: "0 8px 20px rgba(0,0,0,0.45)",
+                }
+              : undefined
+          }
           transition={{
             type: "spring",
             stiffness: 450,
@@ -118,7 +136,9 @@ export const TabItem = React.forwardRef<HTMLDivElement, TabItemProps>(
             }
           }}
           className={`
-            group relative h-[28px] flex items-center justify-between select-none cursor-pointer active:cursor-grabbing rounded-lg shrink-0 overflow-hidden
+            group relative h-[28px] flex items-center justify-between select-none cursor-pointer ${
+              canDrag ? "active:cursor-grabbing" : ""
+            } rounded-lg shrink-0 overflow-hidden
             px-2 transition-colors duration-150
             ${
               isActive

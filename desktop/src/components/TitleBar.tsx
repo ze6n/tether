@@ -398,6 +398,13 @@ export const TitleBar: React.FC<TitleBarProps> = ({
               <AnimatePresence mode="popLayout" initial={false}>
                 {tabs.map((tab) => {
                   const isActive = tab.id === activeTabId;
+                  const canDrag = tabs.length > 1;
+                  const itemWidth =
+                    tabs.length === 1
+                      ? activeTabWidth
+                      : isActive
+                      ? activeTabWidth
+                      : inactiveTabWidth;
                   return (
                     <TabItem
                       key={tab.id}
@@ -405,7 +412,8 @@ export const TitleBar: React.FC<TitleBarProps> = ({
                       tab={tab}
                       isActive={isActive}
                       isTerminalMode={isTerminal}
-                      targetWidth={isActive ? activeTabWidth : inactiveTabWidth}
+                      targetWidth={itemWidth}
+                      canDrag={canDrag}
                       onSelect={onSelectTab}
                       onClose={onCloseTab}
                       onRename={onRenameTab}
