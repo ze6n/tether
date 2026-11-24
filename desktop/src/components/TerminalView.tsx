@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { invoke } from "@tauri-apps/api/core";
@@ -59,6 +59,8 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
 
   const onTitleChangeRef = useRef(onTitleChange);
   onTitleChangeRef.current = onTitleChange;
+
+  const [isConnected, setIsConnected] = useState(!hostId);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -512,20 +514,32 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
             hostId,
             cols: initialCols,
             rows: initialRows,
-          }).catch((err) => {
-            console.error("Failed to spawn SSH session:", err);
-            terminal.writeln(`\r\n\x1b[31m[SSH Connection Error]\x1b[0m ${err}`);
-          });
+          })
+            .then(() => {
+              if (!isDisposed) {
+                setIsConnected(true);
+              }
+            })
+            .catch((err) => {
+              console.error("Failed to spawn SSH session:", err);
+              terminal.writeln(`\r\n\x1b[31m[SSH Connection Error]\x1b[0m ${err}`);
+            });
         } else {
           invoke("spawn_pty", {
             id: tabId,
             cols: initialCols,
             rows: initialRows,
             cwd,
-          }).catch((err) => {
-            console.error("Failed to spawn PTY:", err);
-            terminal.writeln(`\r\n\x1b[31m[PTY Spawn Error]\x1b[0m ${err}`);
-          });
+          })
+            .then(() => {
+              if (!isDisposed) {
+                setIsConnected(true);
+              }
+            })
+            .catch((err) => {
+              console.error("Failed to spawn PTY:", err);
+              terminal.writeln(`\r\n\x1b[31m[PTY Spawn Error]\x1b[0m ${err}`);
+            });
         }
       } catch (err: any) {
         if (!isDisposed) {
@@ -539,6 +553,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
     const handleRestart = (e: Event) => {
       const customEvent = e as CustomEvent<{ tabId: string }>;
       if (customEvent.detail?.tabId === tabId && hostId && !isDisposed) {
+        setIsConnected(false);
         terminal.writeln("\r\n\x1b[33m[SSH] Re-initiating connection...\x1b[0m");
         const cols = Math.max(20, terminal.cols || 80);
         const rows = Math.max(5, terminal.rows || 24);
@@ -547,9 +562,15 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
           hostId,
           cols,
           rows,
-        }).catch((err) => {
-          terminal.writeln(`\r\n\x1b[31m[SSH Connection Error]\x1b[0m ${err}`);
-        });
+        })
+          .then(() => {
+            if (!isDisposed) {
+              setIsConnected(true);
+            }
+          })
+          .catch((err) => {
+            terminal.writeln(`\r\n\x1b[31m[SSH Connection Error]\x1b[0m ${err}`);
+          });
       }
     };
     window.addEventListener("ssh-restart-session", handleRestart);
@@ -692,6 +713,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
             <TerminalSidebar
               tabId={tabId}
               hostId={hostId}
+              isConnected={isConnected}
               onInsertCommand={(command) => {
                 invoke("write_pty", { id: tabId, data: command }).catch(console.error);
               }}

@@ -202,7 +202,17 @@ pub async fn get_terminal_history(
     host_id: Option<String>,
 ) -> Result<Vec<String>, String> {
     if host_id.is_some() || ssh_manager.contains(&tab_id) {
-        if let Some(handle) = ssh_manager.get_handle(&tab_id) {
+        let mut handle = ssh_manager.get_handle(&tab_id);
+        if handle.is_none() && host_id.is_some() {
+            let start = std::time::Instant::now();
+            let timeout = std::time::Duration::from_secs(5);
+            while handle.is_none() && start.elapsed() < timeout {
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                handle = ssh_manager.get_handle(&tab_id);
+            }
+        }
+
+        if let Some(handle) = handle {
             get_remote_shell_history(&handle).await
         } else {
             Ok(Vec::new())

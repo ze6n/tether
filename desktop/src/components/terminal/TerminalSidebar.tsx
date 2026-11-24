@@ -12,6 +12,7 @@ import { invoke } from "@tauri-apps/api/core";
 interface TerminalSidebarProps {
   tabId: string;
   hostId?: string;
+  isConnected?: boolean;
   onInsertCommand?: (command: string) => void;
   onClose?: () => void;
 }
@@ -19,6 +20,7 @@ interface TerminalSidebarProps {
 export const TerminalSidebar: React.FC<TerminalSidebarProps> = ({
   tabId,
   hostId,
+  isConnected = true,
   onInsertCommand,
   onClose,
 }) => {
@@ -44,8 +46,12 @@ export const TerminalSidebar: React.FC<TerminalSidebarProps> = ({
   }, [tabId, hostId]);
 
   useEffect(() => {
-    fetchHistory();
-  }, [fetchHistory]);
+    if (!hostId || isConnected) {
+      fetchHistory();
+    } else {
+      setIsLoading(true);
+    }
+  }, [fetchHistory, hostId, isConnected]);
 
   const filteredHistory = useMemo(() => {
     if (!searchQuery.trim()) return history;
