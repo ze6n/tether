@@ -12,16 +12,12 @@
             </dict>
             <key>NSMessage</key>
             <string>openTab</string>
-            <key>NSPortName</key>
-            <string>Tether</string>
             <key>NSRequiredContext</key>
-            <dict>
-                <key>NSTextContent</key>
-                <string>FilePath</string>
-            </dict>
+            <dict/>
             <key>NSSendFileTypes</key>
             <array>
                 <string>public.folder</string>
+                <string>public.directory</string>
             </array>
             <key>NSSendTypes</key>
             <array>
