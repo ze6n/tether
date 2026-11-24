@@ -414,6 +414,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
                       isTerminalMode={isTerminal}
                       targetWidth={itemWidth}
                       canDrag={canDrag}
+                      dragConstraints={tabsScrollRef}
                       onSelect={onSelectTab}
                       onClose={onCloseTab}
                       onRename={onRenameTab}

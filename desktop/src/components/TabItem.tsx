@@ -29,6 +29,7 @@ interface TabItemProps {
   isTerminalMode?: boolean;
   targetWidth: number;
   canDrag?: boolean;
+  dragConstraints?: React.RefObject<HTMLDivElement | null>;
   onSelect: (id: string) => void;
   onClose: (id: string, e: React.MouseEvent) => void;
   onRename?: (id: string, newTitle: string) => void;
@@ -42,6 +43,7 @@ export const TabItem = React.forwardRef<HTMLDivElement, TabItemProps>(
       isTerminalMode,
       targetWidth,
       canDrag = false,
+      dragConstraints,
       onSelect,
       onClose,
       onRename,
@@ -92,6 +94,9 @@ export const TabItem = React.forwardRef<HTMLDivElement, TabItemProps>(
           layout={canDrag ? true : undefined}
           drag={canDrag ? "x" : false}
           dragListener={canDrag && !isEditing}
+          dragConstraints={dragConstraints}
+          dragElastic={0}
+          dragMomentum={false}
           role="tab"
           aria-selected={isActive}
           data-no-drag="true"
