@@ -53,6 +53,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
   const terminalRef = useRef<Terminal | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
   const applyZoomRef = useRef<((action: "in" | "out" | "reset") => void) | null>(null);
+  const syncSizeRef = useRef<((options?: { immediatePty?: boolean }) => void) | null>(null);
 
   const onExitRef = useRef(onExit);
   onExitRef.current = onExit;
@@ -68,6 +69,10 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
 
     let isDisposed = false;
     let isPasting = false;
+    let isSessionReady = false;
+    let resizeRafId: number | null = null;
+    let ptyResizeTimer: ReturnType<typeof setTimeout> | null = null;
+    const lastSentSize = { cols: 0, rows: 0 };
     let unlistenOutput: (() => void) | null = null;
     let unlistenExit: (() => void) | null = null;
 
@@ -172,6 +177,44 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
 
     const isMac = typeof navigator !== "undefined" && navigator.userAgent.includes("Mac");
 
+    const sendPtyResize = (cols: number, rows: number) => {
+      if (isDisposed || !isSessionReady) return;
+      if (cols === lastSentSize.cols && rows === lastSentSize.rows) return;
+      lastSentSize.cols = cols;
+      lastSentSize.rows = rows;
+      invoke("resize_pty", { id: tabId, cols, rows }).catch(console.error);
+    };
+
+    // Fit terminal immediately when visible; debounce remote PTY resize during drag to prevent SIGWINCH floods
+    const syncSize = ({ immediatePty = false }: { immediatePty?: boolean } = {}) => {
+      if (isDisposed || container.clientWidth <= 0 || container.clientHeight <= 0) {
+        return;
+      }
+      try {
+        fitAddon.fit();
+        const cols = Math.max(20, terminal.cols || 80);
+        const rows = Math.max(5, terminal.rows || 24);
+        if (immediatePty) {
+          if (ptyResizeTimer !== null) {
+            clearTimeout(ptyResizeTimer);
+            ptyResizeTimer = null;
+          }
+          sendPtyResize(cols, rows);
+        } else if (cols !== lastSentSize.cols || rows !== lastSentSize.rows) {
+          if (ptyResizeTimer !== null) {
+            clearTimeout(ptyResizeTimer);
+          }
+          ptyResizeTimer = setTimeout(() => {
+            ptyResizeTimer = null;
+            const latestCols = Math.max(20, terminal.cols || 80);
+            const latestRows = Math.max(5, terminal.rows || 24);
+            sendPtyResize(latestCols, latestRows);
+          }, 75);
+        }
+      } catch {}
+    };
+    syncSizeRef.current = syncSize;
+
     const applyZoom = (action: "in" | "out" | "reset") => {
       const currentSize = terminal.options.fontSize ?? DEFAULT_FONT_SIZE;
       let nextSize = currentSize;
@@ -196,14 +239,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
         new CustomEvent<number>(TERMINAL_ZOOM_EVENT, { detail: nextSize })
       );
 
-      if (container.clientWidth > 0 && container.clientHeight > 0) {
-        try {
-          fitAddon.fit();
-          const cols = Math.max(20, terminal.cols || 80);
-          const rows = Math.max(5, terminal.rows || 24);
-          invoke("resize_pty", { id: tabId, cols, rows }).catch(console.error);
-        } catch {}
-      }
+      syncSize({ immediatePty: true });
     };
     applyZoomRef.current = applyZoom;
 
@@ -213,14 +249,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
       const newSize = customEvent.detail;
       if (typeof newSize === "number" && terminal.options.fontSize !== newSize) {
         terminal.options.fontSize = newSize;
-        if (container.clientWidth > 0 && container.clientHeight > 0) {
-          try {
-            fitAddon.fit();
-            const cols = Math.max(20, terminal.cols || 80);
-            const rows = Math.max(5, terminal.rows || 24);
-            invoke("resize_pty", { id: tabId, cols, rows }).catch(console.error);
-          } catch {}
-        }
+        syncSize({ immediatePty: true });
       }
     };
     window.addEventListener(TERMINAL_ZOOM_EVENT, handleZoomSync);
@@ -508,6 +537,8 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
         if (isDisposed) return;
 
         // 3. Spawn process
+        lastSentSize.cols = initialCols;
+        lastSentSize.rows = initialRows;
         if (hostId) {
           invoke("spawn_ssh_session", {
             id: tabId,
@@ -517,7 +548,9 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
           })
             .then(() => {
               if (!isDisposed) {
+                isSessionReady = true;
                 setIsConnected(true);
+                syncSize({ immediatePty: true });
               }
             })
             .catch((err) => {
@@ -533,7 +566,9 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
           })
             .then(() => {
               if (!isDisposed) {
+                isSessionReady = true;
                 setIsConnected(true);
+                syncSize({ immediatePty: true });
               }
             })
             .catch((err) => {
@@ -553,10 +588,13 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
     const handleRestart = (e: Event) => {
       const customEvent = e as CustomEvent<{ tabId: string }>;
       if (customEvent.detail?.tabId === tabId && hostId && !isDisposed) {
+        isSessionReady = false;
         setIsConnected(false);
         terminal.writeln("\r\n\x1b[33m[SSH] Re-initiating connection...\x1b[0m");
         const cols = Math.max(20, terminal.cols || 80);
         const rows = Math.max(5, terminal.rows || 24);
+        lastSentSize.cols = cols;
+        lastSentSize.rows = rows;
         invoke("spawn_ssh_session", {
           id: tabId,
           hostId,
@@ -565,7 +603,9 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
         })
           .then(() => {
             if (!isDisposed) {
+              isSessionReady = true;
               setIsConnected(true);
+              syncSize({ immediatePty: true });
             }
           })
           .catch((err) => {
@@ -575,23 +615,30 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
     };
     window.addEventListener("ssh-restart-session", handleRestart);
 
-    // Handle container resize
+    // Handle container resize coalesced per animation frame
     const resizeObserver = new ResizeObserver(() => {
-      if (container.clientWidth > 0 && container.clientHeight > 0) {
-        try {
-          fitAddon.fit();
-          const cols = Math.max(20, terminal.cols || 80);
-          const rows = Math.max(5, terminal.rows || 24);
-          invoke("resize_pty", { id: tabId, cols, rows }).catch(console.error);
-        } catch {}
-      }
+      if (resizeRafId !== null) return;
+      resizeRafId = window.requestAnimationFrame(() => {
+        resizeRafId = null;
+        syncSize({ immediatePty: false });
+      });
     });
 
     resizeObserver.observe(container);
 
     return () => {
       isDisposed = true;
+      isSessionReady = false;
       applyZoomRef.current = null;
+      syncSizeRef.current = null;
+      if (resizeRafId !== null) {
+        window.cancelAnimationFrame(resizeRafId);
+        resizeRafId = null;
+      }
+      if (ptyResizeTimer !== null) {
+        clearTimeout(ptyResizeTimer);
+        ptyResizeTimer = null;
+      }
       dataDisposable.dispose();
       resizeObserver.disconnect();
       container.removeEventListener("paste", handleNativePaste, true);
@@ -658,13 +705,8 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
         terminalRef.current.options.fontSize = storedFontSize;
       }
       const timer = setTimeout(() => {
-        try {
-          fitAddonRef.current?.fit();
-          const cols = Math.max(20, terminalRef.current?.cols || 80);
-          const rows = Math.max(5, terminalRef.current?.rows || 24);
-          invoke("resize_pty", { id: tabId, cols, rows }).catch(console.error);
-          terminalRef.current?.focus();
-        } catch {}
+        syncSizeRef.current?.({ immediatePty: true });
+        terminalRef.current?.focus();
       }, 50);
       return () => clearTimeout(timer);
     }
@@ -674,12 +716,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
   useEffect(() => {
     if (containerRef.current && fitAddonRef.current && terminalRef.current) {
       const fit = () => {
-        try {
-          fitAddonRef.current?.fit();
-          const cols = Math.max(20, terminalRef.current?.cols || 80);
-          const rows = Math.max(5, terminalRef.current?.rows || 24);
-          invoke("resize_pty", { id: tabId, cols, rows }).catch(console.error);
-        } catch {}
+        syncSizeRef.current?.({ immediatePty: true });
       };
       const t1 = setTimeout(fit, 60);
       const t2 = setTimeout(fit, 250);
