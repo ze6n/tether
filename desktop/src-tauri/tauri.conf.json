@@ -53,7 +53,7 @@
         "https://releases.mokjr.lol/latest.json"
       ],
       "windows": {
-        "installMode": "passive"
+        "installMode": "quiet"
       }
     }
   }
