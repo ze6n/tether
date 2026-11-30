@@ -219,6 +219,7 @@ pub async fn fs_list_directory(
 
     tokio::task::spawn_blocking(move || {
         let home = std::env::var("HOME")
+            .or_else(|_| std::env::var("USERPROFILE"))
             .ok()
             .map(PathBuf::from)
             .ok_or_else(|| "Could not locate home directory".to_string())?;
