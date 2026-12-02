@@ -32,8 +32,7 @@ pub fn parse_shell_history(raw: &str) -> Vec<String> {
         }
 
         // Filter out bash timestamp comments (#1732219467)
-        if trimmed_line.starts_with('#') {
-            let after_hash = &trimmed_line[1..];
+        if let Some(after_hash) = trimmed_line.strip_prefix('#') {
             if !after_hash.is_empty() && after_hash.chars().all(|c| c.is_ascii_digit()) {
                 continue;
             }

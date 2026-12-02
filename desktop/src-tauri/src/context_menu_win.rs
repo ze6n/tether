@@ -34,15 +34,6 @@ pub fn register_windows_context_menu() -> Result<(), String> {
 }
 
 #[cfg(target_os = "windows")]
-pub fn unregister_windows_context_menu() -> Result<(), String> {
-    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    for subkey in SUBKEYS {
-        let _ = hkcu.delete_subkey_all(subkey);
-    }
-    Ok(())
-}
-
-#[cfg(target_os = "windows")]
 pub fn is_windows_context_menu_registered() -> bool {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     for subkey in SUBKEYS {

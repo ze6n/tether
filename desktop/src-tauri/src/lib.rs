@@ -26,42 +26,6 @@ fn get_initial_folder_tab() -> Option<String> {
 }
 
 #[tauri::command]
-fn register_windows_context_menu() -> Result<(), String> {
-    #[cfg(target_os = "windows")]
-    {
-        context_menu_win::register_windows_context_menu()
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        Ok(())
-    }
-}
-
-#[tauri::command]
-fn unregister_windows_context_menu() -> Result<(), String> {
-    #[cfg(target_os = "windows")]
-    {
-        context_menu_win::unregister_windows_context_menu()
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        Ok(())
-    }
-}
-
-#[tauri::command]
-fn is_windows_context_menu_registered() -> bool {
-    #[cfg(target_os = "windows")]
-    {
-        context_menu_win::is_windows_context_menu_registered()
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        false
-    }
-}
-
-#[tauri::command]
 fn read_clipboard() -> Result<String, String> {
     let mut clipboard = arboard::Clipboard::new().map_err(|e| e.to_string())?;
     clipboard.get_text().map_err(|e| e.to_string())
@@ -562,9 +526,6 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_initial_folder_tab,
-            register_windows_context_menu,
-            unregister_windows_context_menu,
-            is_windows_context_menu_registered,
             show_traffic_lights,
             read_clipboard,
             write_clipboard,
@@ -580,12 +541,9 @@ pub fn run() {
             vault::delete_key,
             vault::get_hosts,
             vault::save_host,
-            vault::update_host_os,
             vault::delete_host,
             vault::get_known_hosts,
-            vault::save_known_host,
             vault::delete_known_host,
-            vault::clear_known_hosts,
             vault::get_sftp_connections,
             vault::save_sftp_connection,
             vault::delete_sftp_connection,

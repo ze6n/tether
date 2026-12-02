@@ -1137,7 +1137,7 @@ pub async fn sftp_delete_path(
             let _ = sftp.remove_file(&file).await;
         }
 
-        dirs_to_delete.sort_by(|a, b| b.len().cmp(&a.len()));
+        dirs_to_delete.sort_by_key(|a| std::cmp::Reverse(a.len()));
         for dir in dirs_to_delete {
             let _ = sftp.remove_dir(&dir).await;
         }

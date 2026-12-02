@@ -572,26 +572,6 @@ pub fn delete_sftp_connection(db: State<'_, DbState>, id: String) -> Result<(), 
 }
 
 #[tauri::command]
-pub fn update_host_os(
-    db: State<'_, DbState>,
-    host_id: String,
-    os_name: String,
-) -> Result<(), String> {
-    let conn = db
-        .0
-        .lock()
-        .map_err(|e| format!("Failed to lock DB: {}", e))?;
-
-    conn.execute(
-        "UPDATE hosts SET os_name = ?1, updated_at = ?2 WHERE id = ?3",
-        params![os_name, now_millis(), host_id],
-    )
-    .map_err(|e| format!("Failed to update host OS: {}", e))?;
-
-    Ok(())
-}
-
-#[tauri::command]
 pub fn delete_host(db: State<'_, DbState>, id: String) -> Result<(), String> {
     let conn = db
         .0
@@ -616,18 +596,6 @@ pub struct StoredKnownHost {
     pub fingerprint: String,
     #[serde(rename = "createdAt")]
     pub created_at: i64,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct SaveKnownHostPayload {
-    pub id: Option<String>,
-    pub hostname: String,
-    pub port: u16,
-    #[serde(rename = "keyType")]
-    pub key_type: String,
-    #[serde(rename = "publicKey")]
-    pub public_key: String,
-    pub fingerprint: String,
 }
 
 #[tauri::command]
@@ -687,59 +655,6 @@ pub fn get_known_hosts(
 }
 
 #[tauri::command]
-pub fn save_known_host(
-    db: State<'_, DbState>,
-    vault: State<'_, VaultState>,
-    payload: SaveKnownHostPayload,
-) -> Result<StoredKnownHost, String> {
-    let conn = db
-        .0
-        .lock()
-        .map_err(|e| format!("Failed to lock DB: {}", e))?;
-
-    let now = now_millis();
-    let host_id = payload
-        .id
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| format!("kh_{}", now));
-
-    let hostname_encrypted = vault.0.encrypt(payload.hostname.as_bytes())?;
-
-    conn.execute(
-        r#"
-        INSERT INTO known_hosts (id, hostname_encrypted, port, key_type, public_key, fingerprint, created_at)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-        ON CONFLICT(id) DO UPDATE SET
-            hostname_encrypted = excluded.hostname_encrypted,
-            port = excluded.port,
-            key_type = excluded.key_type,
-            public_key = excluded.public_key,
-            fingerprint = excluded.fingerprint
-        "#,
-        params![
-            host_id,
-            hostname_encrypted,
-            payload.port,
-            payload.key_type,
-            payload.public_key,
-            payload.fingerprint,
-            now
-        ],
-    )
-    .map_err(|e| format!("Failed to save known host: {}", e))?;
-
-    Ok(StoredKnownHost {
-        id: host_id,
-        hostname: payload.hostname,
-        port: payload.port,
-        key_type: payload.key_type,
-        public_key: payload.public_key,
-        fingerprint: payload.fingerprint,
-        created_at: now,
-    })
-}
-
-#[tauri::command]
 pub fn delete_known_host(db: State<'_, DbState>, id: String) -> Result<(), String> {
     let conn = db
         .0
@@ -748,19 +663,6 @@ pub fn delete_known_host(db: State<'_, DbState>, id: String) -> Result<(), Strin
 
     conn.execute("DELETE FROM known_hosts WHERE id = ?1", params![id])
         .map_err(|e| format!("Failed to delete known host: {}", e))?;
-
-    Ok(())
-}
-
-#[tauri::command]
-pub fn clear_known_hosts(db: State<'_, DbState>) -> Result<(), String> {
-    let conn = db
-        .0
-        .lock()
-        .map_err(|e| format!("Failed to lock DB: {}", e))?;
-
-    conn.execute("DELETE FROM known_hosts", [])
-        .map_err(|e| format!("Failed to clear known hosts: {}", e))?;
 
     Ok(())
 }
