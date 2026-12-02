@@ -9,76 +9,11 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
-  create-release:
-    name: Create GitHub Release
-    runs-on: blacksmith-4vcpu-ubuntu-2604
-    steps:
-      - name: Checkout repository
-        uses: useblacksmith/checkout@v1
-        with:
-          fetch-depth: 0
-
-      - name: Generate release notes from git history
-        run: |
-          CURRENT_TAG="${GITHUB_REF_NAME}"
-          PREV_TAG=""
-
-          # Find closest previous tag ancestor in git history
-          if git rev-parse "${CURRENT_TAG}^" >/dev/null 2>&1; then
-            PREV_TAG=$(git describe --tags --abbrev=0 "${CURRENT_TAG}^" 2>/dev/null || true)
-          fi
-
-          {
-            echo "## What's Changed"
-            echo ""
-            if [ -n "$PREV_TAG" ]; then
-              echo "Changes since **${PREV_TAG}**:"
-              echo ""
-              COMMITS=$(git log "${PREV_TAG}..${CURRENT_TAG}" --no-merges --pretty=format:"* %s (%h)")
-              if [ -z "$COMMITS" ]; then
-                echo "* No code commits between ${PREV_TAG} and ${CURRENT_TAG}."
-              else
-                echo "$COMMITS"
-              fi
-            else
-              echo "Initial release commits up to **${CURRENT_TAG}**:"
-              echo ""
-              git log "${CURRENT_TAG}" --no-merges --pretty=format:"* %s (%h)"
-            fi
-            echo ""
-          } > RELEASE_NOTES.md
-
-      - name: Create or verify release
-        shell: bash
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          MAX_RETRIES=3
-          COUNT=0
-          until [ "$COUNT" -ge "$MAX_RETRIES" ]; do
-            echo "Creating or verifying release for ${GITHUB_REF_NAME} (attempt $((COUNT+1))/$MAX_RETRIES)..."
-            if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
-              echo "Release ${GITHUB_REF_NAME} already exists."
-              break
-            fi
-            if gh release create "${GITHUB_REF_NAME}" \
-              --title "${GITHUB_REF_NAME}" \
-              --notes-file RELEASE_NOTES.md \
-              --draft=false \
-              --prerelease=false; then
-              echo "Release ${GITHUB_REF_NAME} created successfully."
-              break
-            fi
-            COUNT=$((COUNT+1))
-            sleep 5
-          done
-
-  upload-binaries:
-    name: Build & Upload (${{ matrix.platform }})
-    needs: create-release
+  build:
+    name: Build (${{ matrix.platform }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -275,49 +210,30 @@ jobs:
           echo "Staged clean assets ready for release:"
           ls -la dist/
 
-      - name: Upload clean assets
-        shell: bash
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          if ls dist/* 1> /dev/null 2>&1; then
-            MAX_RETRIES=3
-            COUNT=0
-            until [ "$COUNT" -ge "$MAX_RETRIES" ]; do
-              echo "Uploading assets to ${GH_REPO} release ${GITHUB_REF_NAME} (attempt $((COUNT+1))/$MAX_RETRIES)..."
-              if gh release upload "${GITHUB_REF_NAME}" dist/* --clobber; then
-                echo "Upload to ${GH_REPO} successful."
-                break
-              fi
-              COUNT=$((COUNT+1))
-              sleep 5
-            done
-          fi
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-assets-${{ matrix.platform }}
+          path: dist/*
+          retention-days: 1
+          if-no-files-found: error
 
-  generate-updater-manifest:
-    name: Generate & Publish latest.json
-    needs: upload-binaries
+  release:
+    name: Create Release & Publish Assets
+    needs: build
     runs-on: blacksmith-4vcpu-ubuntu-2604
     steps:
       - name: Checkout repository
         uses: useblacksmith/checkout@v1
+        with:
+          fetch-depth: 0
 
-      - name: Download updater metadata from GitHub Release
-        shell: bash
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          mkdir -p updater-fragments
-          cd updater-fragments
-          if gh release view "${GITHUB_REF_NAME}" --json assets --jq '.assets[].name' 2>/dev/null | grep -q '^updater-.*\.json$'; then
-            echo "Updater fragments found on release. Downloading..."
-            gh release download "${GITHUB_REF_NAME}" -p "updater-*.json" --clobber
-          else
-            echo "No updater fragments found on release."
-          fi
-          ls -la
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-assets-*
+          path: release-assets
+          merge-multiple: true
 
       - name: Generate latest.json manifest
         shell: bash
@@ -329,7 +245,7 @@ jobs:
           import os, json, glob
           from datetime import datetime, timezone
 
-          fragments = glob.glob('updater-fragments/updater-*.json')
+          fragments = glob.glob('release-assets/updater-*.json')
           print(f'Found fragments: {fragments}')
 
           if not fragments:
@@ -364,27 +280,120 @@ jobs:
                       print(f'Mapped {plat} -> {filename}')
               except Exception as e:
                   print(f'Error reading {fpath}: {e}')
+              finally:
+                  os.remove(fpath)
 
-          with open('latest.json', 'w', encoding='utf-8') as out:
+          manifest_path = os.path.join('release-assets', 'latest.json')
+          with open(manifest_path, 'w', encoding='utf-8') as out:
               json.dump(manifest, out, indent=2)
 
           print('Generated latest.json content:')
           print(json.dumps(manifest, indent=2))
           "
 
-      - name: Publish latest.json & cleanup temporary metadata
+          echo "Release assets ready for upload:"
+          ls -la release-assets/
+
+      - name: Generate release notes from git history
+        run: |
+          CURRENT_TAG="${GITHUB_REF_NAME}"
+          PREV_TAG=""
+
+          # Find closest previous tag ancestor in git history
+          if git rev-parse "${CURRENT_TAG}^" >/dev/null 2>&1; then
+            PREV_TAG=$(git describe --tags --abbrev=0 "${CURRENT_TAG}^" 2>/dev/null || true)
+          fi
+
+          {
+            echo "## What's Changed"
+            echo ""
+            if [ -n "$PREV_TAG" ]; then
+              echo "Changes since **${PREV_TAG}**:"
+              echo ""
+              COMMITS=$(git log "${PREV_TAG}..${CURRENT_TAG}" --no-merges --pretty=format:"* %s (%h)")
+              if [ -z "$COMMITS" ]; then
+                echo "* No code commits between ${PREV_TAG} and ${CURRENT_TAG}."
+              else
+                echo "$COMMITS"
+              fi
+            else
+              echo "Initial release commits up to **${CURRENT_TAG}**:"
+              echo ""
+              git log "${CURRENT_TAG}" --no-merges --pretty=format:"* %s (%h)"
+            fi
+            echo ""
+          } > RELEASE_NOTES.md
+
+      - name: Create release and upload assets
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          if [ -f latest.json ]; then
-            gh release upload "${GITHUB_REF_NAME}" latest.json --clobber
-            echo "Published latest.json to release ${GITHUB_REF_NAME}"
-            # Clean up temporary JSON fragment assets from release
-            gh release view "${GITHUB_REF_NAME}" --json assets --jq '.assets[].name' 2>/dev/null \
-              | grep '^updater-.*\.json$' \
-              | while read -r asset; do
-                  gh release delete-asset "${GITHUB_REF_NAME}" "$asset" -y 2>/dev/null || true
-                done
+          MAX_RETRIES=3
+          COUNT=0
+          CREATED=false
+          until [ "$COUNT" -ge "$MAX_RETRIES" ]; do
+            echo "Creating or verifying release for ${GITHUB_REF_NAME} (attempt $((COUNT+1))/$MAX_RETRIES)..."
+            if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+              echo "Release ${GITHUB_REF_NAME} already exists."
+              CREATED=true
+              break
+            fi
+            if gh release create "${GITHUB_REF_NAME}" \
+              --title "${GITHUB_REF_NAME}" \
+              --notes-file RELEASE_NOTES.md \
+              --draft=false \
+              --prerelease=false; then
+              echo "Release ${GITHUB_REF_NAME} created successfully."
+              CREATED=true
+              break
+            fi
+            COUNT=$((COUNT+1))
+            sleep 5
+          done
+
+          if [ "$CREATED" != "true" ]; then
+            echo "Failed to create or verify release ${GITHUB_REF_NAME}."
+            exit 1
           fi
+
+          if ls release-assets/* 1> /dev/null 2>&1; then
+            COUNT=0
+            UPLOADED=false
+            until [ "$COUNT" -ge "$MAX_RETRIES" ]; do
+              echo "Uploading assets to ${GH_REPO} release ${GITHUB_REF_NAME} (attempt $((COUNT+1))/$MAX_RETRIES)..."
+              if gh release upload "${GITHUB_REF_NAME}" release-assets/* --clobber; then
+                echo "Upload to ${GH_REPO} successful."
+                UPLOADED=true
+                break
+              fi
+              COUNT=$((COUNT+1))
+              sleep 5
+            done
+
+            if [ "$UPLOADED" != "true" ]; then
+              echo "Failed to upload release assets."
+              exit 1
+            fi
+          fi
+
+      - name: Delete workflow artifacts
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ARTIFACT_IDS=$(gh api \
+            "/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" \
+            --paginate \
+            --jq '.artifacts[].id')
+
+          if [ -z "$ARTIFACT_IDS" ]; then
+            echo "No workflow artifacts found to delete."
+            exit 0
+          fi
+
+          for id in $ARTIFACT_IDS; do
+            echo "Deleting artifact ${id}..."
+            gh api -X DELETE "/repos/${{ github.repository }}/actions/artifacts/${id}"
+          done
