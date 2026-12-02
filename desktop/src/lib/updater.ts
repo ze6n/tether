@@ -9,13 +9,16 @@ export type UpdaterState =
   | { status: 'checking' }
   | { status: 'available'; version: string; body?: string }
   | { status: 'downloading'; progress: number; version: string }
-  | { status: 'ready'; version: string; body?: string };
+  | { status: 'ready'; version: string; body?: string }
+  | { status: 'installing'; version: string }
+  | { status: 'error'; message: string; version?: string };
 
 type Listener = (state: UpdaterState) => void;
 
 let currentState: UpdaterState = { status: 'idle' };
 let pendingUpdate: Update | null = null;
 let readyUpdate: Update | null = null;
+let installCompleted = false;
 const listeners = new Set<Listener>();
 
 function notify(state: UpdaterState) {
@@ -105,10 +108,14 @@ export function initAutoUpdater(): () => void {
  * Checks for updates manually or on background boot
  */
 export async function checkForUpdates() {
-  if (currentState.status === 'checking' || currentState.status === 'downloading') {
+  if (
+    currentState.status === 'checking' ||
+    currentState.status === 'downloading' ||
+    currentState.status === 'installing'
+  ) {
     return null;
   }
-  if (currentState.status === 'ready' && readyUpdate) {
+  if ((currentState.status === 'ready' || installCompleted) && (readyUpdate || installCompleted)) {
     return null;
   }
   if (currentState.status === 'available' && pendingUpdate) {
@@ -161,17 +168,14 @@ export async function startDownload() {
         const pct = totalBytes > 0 ? Math.round((downloadedBytes / totalBytes) * 100) : 0;
         notify({ status: 'downloading', progress: pct, version: update.version });
       } else if (event.event === 'Finished') {
-        readyUpdate = update;
-        pendingUpdate = null;
-        notify({ status: 'ready', version: update.version, body: update.body });
+        notify({ status: 'downloading', progress: 100, version: update.version });
       }
     });
 
-    if (!readyUpdate) {
-      readyUpdate = update;
-      pendingUpdate = null;
-      notify({ status: 'ready', version: update.version, body: update.body });
-    }
+    readyUpdate = update;
+    pendingUpdate = null;
+    installCompleted = false;
+    notify({ status: 'ready', version: update.version, body: update.body });
 
     // On Windows/Linux, if the user doesn't click "Restart to update",
     // install the downloaded payload cleanly when the window is closed
@@ -202,11 +206,30 @@ export async function startDownload() {
  * Triggered when user explicitly clicks the restart / reload button
  */
 export async function applyUpdateNow() {
-  if (!readyUpdate) return;
+  if ((!readyUpdate && !installCompleted) || currentState.status === 'installing') {
+    return;
+  }
+
+  const version =
+    readyUpdate?.version ??
+    (currentState.status === 'error' ? currentState.version : undefined) ??
+    '';
+
+  notify({ status: 'installing', version });
+
   try {
-    await readyUpdate.install();
+    if (!installCompleted && readyUpdate) {
+      await readyUpdate.install();
+      installCompleted = true;
+    }
     await relaunch();
   } catch (err) {
     console.error('[AutoUpdater] Failed to apply update and relaunch:', err);
+    const message = err instanceof Error ? err.message : String(err);
+    notify({ status: 'error', message, version: version || undefined });
   }
+}
+
+export function canRetryInstall(): boolean {
+  return Boolean(readyUpdate || installCompleted);
 }

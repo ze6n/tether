@@ -23,6 +23,7 @@ import {
   Refresh04Icon,
   ArrowDown02Icon,
   Refresh01Icon,
+  Alert02Icon,
 } from "@hugeicons/core-free-icons"
 import type { DashboardSection } from "../../types"
 import {
@@ -30,6 +31,7 @@ import {
   checkForUpdates,
   startDownload,
   applyUpdateNow,
+  canRetryInstall,
   UpdaterState,
 } from "../../lib/updater"
 
@@ -161,6 +163,61 @@ export function AppSidebar({
             <div className="flex flex-col gap-0.5">
               <span className="font-medium text-xs">Update downloaded (v{updaterState.version})</span>
               <span className="text-[11px] text-muted-foreground">Click to restart and apply</span>
+            </div>
+          </TooltipContent>
+        </Tooltip>
+      )
+    }
+
+    if (updaterState.status === "installing") {
+      return (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <button
+                type="button"
+                disabled
+                aria-label={`Installing update${updaterState.version ? ` v${updaterState.version}` : ""}...`}
+                className="flex size-8 items-center justify-center rounded-full text-emerald-400/70 bg-emerald-500/10 border border-emerald-500/20 cursor-wait select-none"
+              >
+                <HugeiconsIcon icon={Refresh01Icon} strokeWidth={2.2} className="size-4 animate-spin" />
+              </button>
+            }
+          />
+          <TooltipContent side="top" sideOffset={6}>
+            <span>Installing update{updaterState.version ? ` v${updaterState.version}` : ""}...</span>
+          </TooltipContent>
+        </Tooltip>
+      )
+    }
+
+    if (updaterState.status === "error") {
+      const retryInstall = canRetryInstall()
+      return (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <button
+                type="button"
+                onClick={() => (retryInstall ? applyUpdateNow() : checkForUpdates())}
+                aria-label="Update failed, click to retry"
+                className="flex size-8 items-center justify-center rounded-full text-destructive bg-destructive/15 hover:bg-destructive/25 border border-destructive/30 transition-colors cursor-pointer select-none"
+              >
+                <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} className="size-4" />
+              </button>
+            }
+          />
+          <TooltipContent side="top" sideOffset={6} className="max-w-xs">
+            <div className="flex flex-col gap-0.5">
+              <span className="font-medium text-xs">
+                Update failed{updaterState.version ? ` (v${updaterState.version})` : ""}
+              </span>
+              <span className="text-[11px] text-muted-foreground break-words">
+                {updaterState.message}
+              </span>
+              <span className="text-[11px] text-muted-foreground">
+                {retryInstall ? "Click to retry install" : "Click to check again"}
+              </span>
             </div>
           </TooltipContent>
         </Tooltip>
