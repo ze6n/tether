@@ -12,7 +12,7 @@ import {
 import { Tab } from "../types";
 import { OsIcon } from "./OsIcon";
 
-export const TerminalBadge: React.FC<{ size?: number }> = ({ size = 16 }) => (
+const TerminalBadge: React.FC<{ size?: number }> = ({ size = 16 }) => (
   <div
     style={{ width: size, height: size }}
     className="bg-neutral-700/80 rounded-[4px] flex items-center justify-center shrink-0 border border-white/10"

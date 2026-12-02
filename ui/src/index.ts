@@ -10,4 +10,3 @@ export * from "./components/textarea";
 export * from "./components/label";
 export * from "./components/context-menu";
 export * from "./components/select";
-export * from "./hooks/use-mobile";

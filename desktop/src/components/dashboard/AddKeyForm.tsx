@@ -6,7 +6,7 @@ export interface KeyFormData {
   privateKey: string
 }
 
-export interface AddKeyFormProps {
+interface AddKeyFormProps {
   formData?: KeyFormData
   onChange?: (data: KeyFormData) => void
   isEditing?: boolean

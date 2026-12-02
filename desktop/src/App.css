@@ -112,7 +112,6 @@ body,
   background: transparent;
 }
 
-.app-container,
 .window-frame {
   width: 100vw;
   height: 100vh;
@@ -167,12 +166,4 @@ body,
   overflow: hidden;
   background-color: var(--background);
   color: var(--foreground);
-}
-
-.center-text {
-  color: var(--foreground);
-  font-size: 2.2rem;
-  font-weight: 500;
-  letter-spacing: -0.03em;
-  margin: 0;
 }

@@ -17,14 +17,14 @@ interface TerminalViewProps {
   onTitleChange?: (title: string) => void;
 }
 
-export const DEFAULT_FONT_SIZE = 13;
-export const MIN_FONT_SIZE = 8;
-export const MAX_FONT_SIZE = 36;
-export const FONT_SIZE_STEP = 1;
-export const TERMINAL_FONT_SIZE_KEY = "ssh_client_terminal_font_size";
-export const TERMINAL_ZOOM_EVENT = "terminal-font-size-changed";
+const DEFAULT_FONT_SIZE = 13;
+const MIN_FONT_SIZE = 8;
+const MAX_FONT_SIZE = 36;
+const FONT_SIZE_STEP = 1;
+const TERMINAL_FONT_SIZE_KEY = "ssh_client_terminal_font_size";
+const TERMINAL_ZOOM_EVENT = "terminal-font-size-changed";
 
-export function getStoredFontSize(): number {
+function getStoredFontSize(): number {
   if (typeof window === "undefined" || !window.localStorage) return DEFAULT_FONT_SIZE;
   try {
     const val = localStorage.getItem(TERMINAL_FONT_SIZE_KEY);

@@ -23,7 +23,7 @@ export interface StoredKey {
   createdAt: number
 }
 
-export function detectKeyType(privateKey?: string): string {
+function detectKeyType(privateKey?: string): string {
   const priv = (privateKey || "").trim()
 
   if (priv) {
@@ -55,7 +55,7 @@ export function detectKeyType(privateKey?: string): string {
 }
 
 export const DRAFT_STORAGE_KEY = "ssh_client_add_key_draft"
-export const SAVED_KEYS_STORAGE_KEY = "ssh_client_saved_keys"
+const SAVED_KEYS_STORAGE_KEY = "ssh_client_saved_keys"
 
 const EMPTY_FORM_DATA: KeyFormData = {
   label: "",

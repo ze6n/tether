@@ -1,4 +1,4 @@
-export type TabType = "new-tab" | "terminal" | "ssh";
+type TabType = "new-tab" | "terminal" | "ssh";
 
 export interface Tab {
   id: string;
@@ -102,9 +102,9 @@ export interface RemoteDirectoryListing {
   icons: Record<string, string>;
 }
 
-export type TransferDirection = "upload" | "download";
+type TransferDirection = "upload" | "download";
 
-export type TransferStatus =
+type TransferStatus =
   | "queued"
   | "transferring"
   | "paused"

@@ -20,7 +20,7 @@ import {
 import type { HostFormData } from "../../types"
 import { loadSavedKeys, type StoredKey } from "./KeysView"
 
-export interface AddHostFormProps {
+interface AddHostFormProps {
   formData?: HostFormData
   onChange?: (data: HostFormData) => void
   isEditing?: boolean

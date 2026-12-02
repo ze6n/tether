@@ -1,6 +1,6 @@
 import React from "react";
 
-export type SupportedOS =
+type SupportedOS =
   | "ubuntu"
   | "debian"
   | "centos"
@@ -34,7 +34,7 @@ interface OsMetadata {
   svgPath: React.ReactNode;
 }
 
-export const OS_CONFIG: Record<SupportedOS, OsMetadata> = {
+const OS_CONFIG: Record<SupportedOS, OsMetadata> = {
   ubuntu: {
     label: "Ubuntu",
     bgColor: "bg-[#e95420]",
@@ -325,7 +325,7 @@ export const OS_CONFIG: Record<SupportedOS, OsMetadata> = {
   },
 };
 
-export interface OsIconProps {
+interface OsIconProps {
   os?: string | null;
   size?: "xs" | "sm" | "md" | "lg";
   className?: string;

@@ -70,7 +70,7 @@ function handleOnline() {
 /**
  * Stops periodic update checks and cleans up listeners.
  */
-export function stopAutoUpdater() {
+function stopAutoUpdater() {
   if (checkTimer) {
     clearTimeout(checkTimer);
     checkTimer = null;

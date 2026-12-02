@@ -5,7 +5,7 @@ export interface DragItemDescriptor {
   size?: number;
 }
 
-export interface ActiveDragSession {
+interface ActiveDragSession {
   sourcePane: "local" | "remote";
   items: DragItemDescriptor[];
 }

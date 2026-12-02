@@ -25,7 +25,7 @@ import {
 } from "ui";
 import { setDragSession, DragItemDescriptor } from "./dragStore";
 
-export interface BaseFileItem {
+interface BaseFileItem {
   name: string;
   path: string;
   is_dir: boolean;
