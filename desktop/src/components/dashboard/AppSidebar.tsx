@@ -1,5 +1,8 @@
 import * as React from "react"
 import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   Sidebar,
   SidebarContent,
   SidebarFooter,
@@ -34,6 +37,8 @@ import {
   canRetryInstall,
   UpdaterState,
 } from "../../lib/updater"
+import type { ReleaseNoteGroup } from "../../lib/releaseNotes"
+import { SidebarUpdateReleaseNotes } from "./SidebarUpdateReleaseNotes"
 
 interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
   activeSection?: DashboardSection
@@ -58,10 +63,59 @@ export function AppSidebar({
   ...props
 }: AppSidebarProps) {
   const [updaterState, setUpdaterState] = React.useState<UpdaterState>({ status: "idle" })
+  const [releaseNotesOpen, setReleaseNotesOpen] = React.useState(false)
 
   React.useEffect(() => {
     return subscribeUpdater(setUpdaterState)
   }, [])
+
+  const renderReleaseNotesTrigger = (opts: {
+    button: React.ReactElement
+    title: string
+    actionHint: string
+    version: string
+    releaseNotes: ReleaseNoteGroup[]
+    omittedReleaseCount: number
+  }) => {
+    const hasNotes = opts.releaseNotes.length > 0
+    if (!hasNotes) {
+      return (
+        <Tooltip>
+          <TooltipTrigger render={opts.button} />
+          <TooltipContent side="top" sideOffset={6} className="max-w-xs">
+            <div className="flex flex-col gap-0.5">
+              <span className="font-medium text-xs">{opts.title}</span>
+              <span className="text-[11px] text-muted-foreground">{opts.actionHint}</span>
+            </div>
+          </TooltipContent>
+        </Tooltip>
+      )
+    }
+
+    return (
+      <Popover
+        open={releaseNotesOpen}
+        onOpenChange={(open, details) => {
+          if (details.reason === "trigger-press") {
+            details.cancel()
+            return
+          }
+          setReleaseNotesOpen(open)
+        }}
+      >
+        <PopoverTrigger openOnHover closeDelay={150} render={opts.button} />
+        <PopoverContent side="top" align="center" sideOffset={8} initialFocus={false}>
+          <SidebarUpdateReleaseNotes
+            title={opts.title}
+            actionHint={opts.actionHint}
+            version={opts.version}
+            releaseNotes={opts.releaseNotes}
+            omittedReleaseCount={opts.omittedReleaseCount}
+          />
+        </PopoverContent>
+      </Popover>
+    )
+  }
 
   const renderUpdaterAction = () => {
     if (updaterState.status === "downloading") {
@@ -118,55 +172,45 @@ export function AppSidebar({
     }
 
     if (updaterState.status === "available") {
-      return (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <button
-                type="button"
-                onClick={() => startDownload()}
-                aria-label={`Update v${updaterState.version} ready to download`}
-                className="relative flex size-8 items-center justify-center rounded-full text-muted-foreground/80 hover:text-foreground hover:bg-sidebar-accent transition-colors cursor-pointer select-none"
-              >
-                <HugeiconsIcon icon={ArrowDown02Icon} strokeWidth={2} className="size-4" />
-                {/* White highlight mark: single dot on top right */}
-                <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-white shadow-xs" />
-              </button>
-            }
-          />
-          <TooltipContent side="top" sideOffset={6} className="max-w-xs">
-            <div className="flex flex-col gap-0.5">
-              <span className="font-medium text-xs">Update v{updaterState.version} available</span>
-              <span className="text-[11px] text-muted-foreground">Click to start downloading</span>
-            </div>
-          </TooltipContent>
-        </Tooltip>
-      )
+      return renderReleaseNotesTrigger({
+        title: `Update v${updaterState.version} available`,
+        actionHint: "Click to download",
+        version: updaterState.version,
+        releaseNotes: updaterState.releaseNotes,
+        omittedReleaseCount: updaterState.omittedReleaseCount,
+        button: (
+          <button
+            type="button"
+            onClick={() => startDownload()}
+            aria-label={`Update v${updaterState.version} ready to download`}
+            className="relative flex size-8 items-center justify-center rounded-full text-muted-foreground/80 hover:text-foreground hover:bg-sidebar-accent transition-colors cursor-pointer select-none"
+          >
+            <HugeiconsIcon icon={ArrowDown02Icon} strokeWidth={2} className="size-4" />
+            {/* White highlight mark: single dot on top right */}
+            <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-white shadow-xs" />
+          </button>
+        ),
+      })
     }
 
     if (updaterState.status === "ready") {
-      return (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <button
-                type="button"
-                onClick={() => applyUpdateNow()}
-                aria-label={`Restart to apply update v${updaterState.version}`}
-                className="flex size-8 items-center justify-center rounded-full text-emerald-400 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 transition-all cursor-pointer shadow-xs"
-              >
-                <HugeiconsIcon icon={Refresh01Icon} strokeWidth={2.2} className="size-4 animate-spin-slow" />
-              </button>
-            }
-          />
-          <TooltipContent side="top" sideOffset={6} className="max-w-xs">
-            <div className="flex flex-col gap-0.5">
-              <span className="font-medium text-xs">Update downloaded (v{updaterState.version})</span>
-              <span className="text-[11px] text-muted-foreground">Click to restart and apply</span>
-            </div>
-          </TooltipContent>
-        </Tooltip>
-      )
+      return renderReleaseNotesTrigger({
+        title: `Update downloaded (v${updaterState.version})`,
+        actionHint: "Click to restart",
+        version: updaterState.version,
+        releaseNotes: updaterState.releaseNotes,
+        omittedReleaseCount: updaterState.omittedReleaseCount,
+        button: (
+          <button
+            type="button"
+            onClick={() => applyUpdateNow()}
+            aria-label={`Restart to apply update v${updaterState.version}`}
+            className="flex size-8 items-center justify-center rounded-full text-emerald-400 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 transition-all cursor-pointer shadow-xs"
+          >
+            <HugeiconsIcon icon={Refresh01Icon} strokeWidth={2.2} className="size-4 animate-spin-slow" />
+          </button>
+        ),
+      })
     }
 
     if (updaterState.status === "installing") {

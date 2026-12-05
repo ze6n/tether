@@ -1,15 +1,34 @@
 import { check, Update } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
+import { getVersion } from '@tauri-apps/api/app';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import {
+  fetchMultiVersionReleaseNotes,
+  type ReleaseNoteGroup,
+} from './releaseNotes';
 
 const isMac = typeof navigator !== 'undefined' && navigator.userAgent.includes('Mac');
 
 export type UpdaterState =
   | { status: 'idle' }
   | { status: 'checking' }
-  | { status: 'available'; version: string; body?: string }
+  | {
+      status: 'available';
+      version: string;
+      body?: string;
+      date?: string;
+      releaseNotes: ReleaseNoteGroup[];
+      omittedReleaseCount: number;
+    }
   | { status: 'downloading'; progress: number; version: string }
-  | { status: 'ready'; version: string; body?: string }
+  | {
+      status: 'ready';
+      version: string;
+      body?: string;
+      date?: string;
+      releaseNotes: ReleaseNoteGroup[];
+      omittedReleaseCount: number;
+    }
   | { status: 'installing'; version: string }
   | { status: 'error'; message: string; version?: string };
 
@@ -19,6 +38,8 @@ let currentState: UpdaterState = { status: 'idle' };
 let pendingUpdate: Update | null = null;
 let readyUpdate: Update | null = null;
 let installCompleted = false;
+let cachedReleaseNotes: ReleaseNoteGroup[] = [];
+let cachedOmittedReleaseCount = 0;
 const listeners = new Set<Listener>();
 
 function notify(state: UpdaterState) {
@@ -132,7 +153,30 @@ export async function checkForUpdates() {
     }
 
     pendingUpdate = update;
-    notify({ status: 'available', version: update.version, body: update.body });
+    let currentVersion = update.currentVersion;
+    if (!currentVersion) {
+      try {
+        currentVersion = await getVersion();
+      } catch {
+        currentVersion = '';
+      }
+    }
+    const { releaseNotes, omittedReleaseCount } = await fetchMultiVersionReleaseNotes(
+      currentVersion,
+      update.version,
+      { date: update.date, body: update.body }
+    );
+    cachedReleaseNotes = releaseNotes;
+    cachedOmittedReleaseCount = omittedReleaseCount;
+
+    notify({
+      status: 'available',
+      version: update.version,
+      body: update.body,
+      date: update.date,
+      releaseNotes,
+      omittedReleaseCount,
+    });
     return update;
   } catch (err) {
     console.error('[AutoUpdater] Check failed:', err);
@@ -175,7 +219,14 @@ export async function startDownload() {
     readyUpdate = update;
     pendingUpdate = null;
     installCompleted = false;
-    notify({ status: 'ready', version: update.version, body: update.body });
+    notify({
+      status: 'ready',
+      version: update.version,
+      body: update.body,
+      date: update.date,
+      releaseNotes: cachedReleaseNotes,
+      omittedReleaseCount: cachedOmittedReleaseCount,
+    });
 
     // On Windows/Linux, if the user doesn't click "Restart to update",
     // install the downloaded payload cleanly when the window is closed
@@ -198,7 +249,14 @@ export async function startDownload() {
     }
   } catch (err) {
     console.error('[AutoUpdater] Download failed:', err);
-    notify({ status: 'available', version: update.version, body: update.body });
+    notify({
+      status: 'available',
+      version: update.version,
+      body: update.body,
+      date: update.date,
+      releaseNotes: cachedReleaseNotes,
+      omittedReleaseCount: cachedOmittedReleaseCount,
+    });
   }
 }
 
