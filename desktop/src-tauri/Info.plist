@@ -22,6 +22,7 @@
             <key>NSSendTypes</key>
             <array>
                 <string>NSFilenamesPboardType</string>
+                <string>public.file-url</string>
                 <string>public.plain-text</string>
             </array>
         </dict>

@@ -14,6 +14,13 @@ const SUBKEYS: &[&str] = &[
 ];
 
 #[cfg(target_os = "windows")]
+fn expected_command_string() -> Result<String, String> {
+    let current_exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe_path = current_exe.to_str().ok_or("Invalid executable path")?;
+    Ok(format!("\"{}\" \"%V\"", exe_path))
+}
+
+#[cfg(target_os = "windows")]
 pub fn register_windows_context_menu() -> Result<(), String> {
     let current_exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let exe_path = current_exe.to_str().ok_or("Invalid executable path")?;
@@ -35,9 +42,21 @@ pub fn register_windows_context_menu() -> Result<(), String> {
 
 #[cfg(target_os = "windows")]
 pub fn is_windows_context_menu_registered() -> bool {
+    let Ok(expected_cmd) = expected_command_string() else {
+        return false;
+    };
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     for subkey in SUBKEYS {
-        if hkcu.open_subkey(subkey).is_err() {
+        let Ok(key) = hkcu.open_subkey(subkey) else {
+            return false;
+        };
+        let Ok(cmd_key) = key.open_subkey("command") else {
+            return false;
+        };
+        let Ok(current_cmd): Result<String, _> = cmd_key.get_value("") else {
+            return false;
+        };
+        if current_cmd != expected_cmd {
             return false;
         }
     }

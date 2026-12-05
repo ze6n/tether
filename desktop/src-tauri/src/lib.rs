@@ -15,9 +15,39 @@ pub mod context_menu_win;
 pub mod services_macos;
 
 static CLI_INITIAL_FOLDER: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+static CLI_FRONTEND_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn resolve_folder_arg(arg: &str) -> Option<String> {
+    let trimmed = arg.trim().trim_matches('"');
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    #[cfg(target_os = "windows")]
+    let normalized = {
+        let bytes = trimmed.as_bytes();
+        if bytes.len() == 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+            format!("{}\\", trimmed)
+        } else {
+            trimmed.to_string()
+        }
+    };
+    #[cfg(not(target_os = "windows"))]
+    let normalized = trimmed.to_string();
+
+    let path = std::path::Path::new(&normalized);
+    if path.is_dir() {
+        Some(normalized)
+    } else if path.is_file() {
+        path.parent().map(|p| p.to_string_lossy().to_string())
+    } else {
+        None
+    }
+}
 
 #[tauri::command]
 fn get_initial_folder_tab() -> Option<String> {
+    CLI_FRONTEND_READY.store(true, std::sync::atomic::Ordering::SeqCst);
     #[cfg(target_os = "macos")]
     if let Some(folder) = services_macos::get_pending_initial_folder() {
         return Some(folder);
@@ -383,9 +413,8 @@ pub fn run() {
             let _ = window.set_focus();
         }
         for arg in argv.into_iter().skip(1) {
-            let p = std::path::Path::new(&arg);
-            if p.is_dir() {
-                let _ = app.emit("open-folder-tab", arg);
+            if let Some(folder) = resolve_folder_arg(&arg) {
+                let _ = app.emit("open-folder-tab", folder);
                 break;
             }
         }
@@ -409,10 +438,9 @@ pub fn run() {
             use tauri::Manager;
 
             for arg in std::env::args().skip(1) {
-                let p = std::path::Path::new(&arg);
-                if p.is_dir() {
+                if let Some(folder) = resolve_folder_arg(&arg) {
                     if let Ok(mut lock) = CLI_INITIAL_FOLDER.lock() {
-                        *lock = Some(arg);
+                        *lock = Some(folder);
                     }
                     break;
                 }
@@ -561,6 +589,39 @@ pub fn run() {
             sftp::start_file_transfer,
             sftp::cancel_file_transfer
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            if let tauri::RunEvent::Opened { urls } = event {
+                use tauri::{Emitter, Manager};
+                for url in urls {
+                    if let Ok(path) = url.to_file_path() {
+                        let target = if path.is_dir() {
+                            Some(path)
+                        } else if path.is_file() {
+                            path.parent().map(|p| p.to_path_buf())
+                        } else {
+                            None
+                        };
+                        if let Some(dir) = target {
+                            let dir_str = dir.to_string_lossy().to_string();
+                            if let Some(window) = app.get_webview_window("main") {
+                                let _ = window.show();
+                                let _ = window.unminimize();
+                                let _ = window.set_focus();
+                            }
+                            if CLI_FRONTEND_READY.load(std::sync::atomic::Ordering::SeqCst) {
+                                let _ = app.emit("open-folder-tab", dir_str);
+                            } else if let Ok(mut lock) = CLI_INITIAL_FOLDER.lock() {
+                                *lock = Some(dir_str);
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+            #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+            let _ = (app, event);
+        });
 }

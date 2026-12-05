@@ -16,6 +16,27 @@ extern "C" {
     fn NSUpdateDynamicServices();
 }
 
+unsafe fn nsurl_to_path(ns_url: *mut AnyObject) -> Option<String> {
+    if ns_url.is_null() {
+        return None;
+    }
+    let file_url: *mut AnyObject = msg_send![ns_url, filePathURL];
+    let target_url = if file_url.is_null() { ns_url } else { file_url };
+    let path_ns: *mut AnyObject = msg_send![target_url, path];
+    if path_ns.is_null() {
+        return None;
+    }
+    let utf8: *const std::os::raw::c_char = msg_send![path_ns, UTF8String];
+    if utf8.is_null() {
+        return None;
+    }
+    std::ffi::CStr::from_ptr(utf8)
+        .to_str()
+        .ok()
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+}
+
 extern "C" fn open_tab_method(
     _this: *mut AnyObject,
     _cmd: Sel,
@@ -30,40 +51,30 @@ extern "C" fn open_tab_method(
     unsafe {
         let mut resolved_path: Option<String> = None;
 
-        // 1. Try NSURL from pasteboard directly
-        let ns_url: *mut AnyObject = msg_send![class!(NSURL), URLFromPasteboard: pboard];
-        if !ns_url.is_null() {
-            let path_ns: *mut AnyObject = msg_send![ns_url, path];
-            if !path_ns.is_null() {
-                let utf8: *const std::os::raw::c_char = msg_send![path_ns, UTF8String];
-                if !utf8.is_null() {
-                    if let Ok(s) = std::ffi::CStr::from_ptr(utf8).to_str() {
-                        if !s.is_empty() {
-                            resolved_path = Some(s.to_string());
-                        }
-                    }
-                }
-            }
-        }
-
-        // 2. Try NSFilenamesPboardType (returns an NSArray of path strings)
-        if resolved_path.is_none() {
-            let filenames_type = ns_string!("NSFilenamesPboardType");
-            let file_list: *mut AnyObject = msg_send![pboard, propertyListForType: filenames_type];
-            if !file_list.is_null() {
-                let count: usize = msg_send![file_list, count];
-                if count > 0 {
-                    let first_item: *mut AnyObject = msg_send![file_list, objectAtIndex: 0usize];
-                    if !first_item.is_null() {
-                        let utf8: *const std::os::raw::c_char = msg_send![first_item, UTF8String];
-                        if !utf8.is_null() {
-                            if let Ok(s) = std::ffi::CStr::from_ptr(utf8).to_str() {
+        // 1. Try NSFilenamesPboardType (returns an NSArray of path strings)
+        let filenames_type = ns_string!("NSFilenamesPboardType");
+        let file_list: *mut AnyObject = msg_send![pboard, propertyListForType: filenames_type];
+        if !file_list.is_null() {
+            let count: usize = msg_send![file_list, count];
+            if count > 0 {
+                let first_item: *mut AnyObject = msg_send![file_list, objectAtIndex: 0usize];
+                if !first_item.is_null() {
+                    let utf8: *const std::os::raw::c_char = msg_send![first_item, UTF8String];
+                    if !utf8.is_null() {
+                        if let Ok(s) = std::ffi::CStr::from_ptr(utf8).to_str() {
+                            if !s.is_empty() {
                                 resolved_path = Some(s.to_string());
                             }
                         }
                     }
                 }
             }
+        }
+
+        // 2. Try NSURL from pasteboard directly (converting file-reference URLs)
+        if resolved_path.is_none() {
+            let ns_url: *mut AnyObject = msg_send![class!(NSURL), URLFromPasteboard: pboard];
+            resolved_path = nsurl_to_path(ns_url);
         }
 
         // 3. Try NSPasteboardTypeFileURL / NSURL if not found via filenames
@@ -72,17 +83,7 @@ extern "C" fn open_tab_method(
             let url_str: *mut AnyObject = msg_send![pboard, stringForType: file_url_type];
             if !url_str.is_null() {
                 let ns_url: *mut AnyObject = msg_send![class!(NSURL), URLWithString: url_str];
-                if !ns_url.is_null() {
-                    let path_ns: *mut AnyObject = msg_send![ns_url, path];
-                    if !path_ns.is_null() {
-                        let utf8: *const std::os::raw::c_char = msg_send![path_ns, UTF8String];
-                        if !utf8.is_null() {
-                            if let Ok(s) = std::ffi::CStr::from_ptr(utf8).to_str() {
-                                resolved_path = Some(s.to_string());
-                            }
-                        }
-                    }
-                }
+                resolved_path = nsurl_to_path(ns_url);
             }
         }
 
