@@ -10,6 +10,7 @@ on:
 permissions:
   contents: write
   actions: write
+  id-token: write
 
 jobs:
   build:
@@ -235,6 +236,30 @@ jobs:
           path: release-assets
           merge-multiple: true
 
+      - name: Sign in to OpenCode
+        continue-on-error: true
+        env:
+          AUDIENCE: https://opencode.ai/console
+        run: |
+          oidc=$(curl -sSf --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -r .value)
+          token=$(curl -sSf https://opencode.ai/console/auth/oauth/token \
+            -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+            -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
+            -d client_id=sk_8283c7d1-a6b6-4201-b36d-d818f6d5c2c3 \
+            -d subject_token="$oidc" | jq -r .access_token)
+          echo "::add-mask::$token"
+          echo "OPENCODE_API_KEY=$token" >> "$GITHUB_ENV"
+
+      - name: Generate release notes
+        env:
+          OPENCODE_MODEL: ${{ vars.OPENCODE_MODEL }}
+        run: |
+          python3 .github/scripts/generate_release_notes.py \
+            --tag "${GITHUB_REF_NAME}" \
+            --summary-output RELEASE_NOTES_SUMMARY.md \
+            --full-output RELEASE_NOTES.md
+
       - name: Generate latest.json manifest
         shell: bash
         env:
@@ -255,9 +280,16 @@ jobs:
           tag = os.environ.get('GITHUB_REF_NAME', '')
           clean_version = tag.lstrip('v')
 
+          notes = f'Tether {tag}'
+          if os.path.isfile('RELEASE_NOTES_SUMMARY.md'):
+              with open('RELEASE_NOTES_SUMMARY.md', 'r', encoding='utf-8') as nf:
+                  summary_content = nf.read().strip()
+                  if summary_content:
+                      notes = summary_content
+
           manifest = {
               'version': clean_version,
-              'notes': f'Tether {tag}',
+              'notes': notes,
               'pub_date': datetime.now(timezone.utc).isoformat(),
               'platforms': {}
           }
@@ -293,36 +325,6 @@ jobs:
 
           echo "Release assets ready for upload:"
           ls -la release-assets/
-
-      - name: Generate release notes from git history
-        run: |
-          CURRENT_TAG="${GITHUB_REF_NAME}"
-          PREV_TAG=""
-
-          # Find closest previous tag ancestor in git history
-          if git rev-parse "${CURRENT_TAG}^" >/dev/null 2>&1; then
-            PREV_TAG=$(git describe --tags --abbrev=0 "${CURRENT_TAG}^" 2>/dev/null || true)
-          fi
-
-          {
-            echo "## What's Changed"
-            echo ""
-            if [ -n "$PREV_TAG" ]; then
-              echo "Changes since **${PREV_TAG}**:"
-              echo ""
-              COMMITS=$(git log "${PREV_TAG}..${CURRENT_TAG}" --no-merges --pretty=format:"* %s (%h)")
-              if [ -z "$COMMITS" ]; then
-                echo "* No code commits between ${PREV_TAG} and ${CURRENT_TAG}."
-              else
-                echo "$COMMITS"
-              fi
-            else
-              echo "Initial release commits up to **${CURRENT_TAG}**:"
-              echo ""
-              git log "${CURRENT_TAG}" --no-merges --pretty=format:"* %s (%h)"
-            fi
-            echo ""
-          } > RELEASE_NOTES.md
 
       - name: Create release and upload assets
         shell: bash
