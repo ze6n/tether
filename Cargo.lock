@@ -5981,7 +5981,7 @@ dependencies = [
 
 [[package]]
 name = "tether"
-version = "26.6.3"
+version = "26.6.4"
 dependencies = [
  "arboard",
  "base64 0.22.1",
