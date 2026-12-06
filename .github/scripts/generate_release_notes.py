@@ -13,7 +13,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 
-DEFAULT_API_URL = "https://opencode.ai/zen/v1/chat/completions"
+DEFAULT_API_URL = "https://opencode.ai/inference/openai/v1/chat/completions"
 DEFAULT_MODEL = "deepseek-v4.1-flash-free"
 MAX_HIGHLIGHTS = 7
 FIX_PERF_RE = re.compile(r"^(fix|perf)(?:\([^)]*\))?!?:", re.IGNORECASE)

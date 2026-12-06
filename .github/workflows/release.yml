@@ -10,7 +10,6 @@ on:
 permissions:
   contents: write
   actions: write
-  id-token: write
 
 jobs:
   build:
@@ -236,23 +235,11 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: Sign in to OpenCode
-        continue-on-error: true
-        env:
-          AUDIENCE: https://opencode.ai/console
-        run: |
-          oidc=$(curl -sSf --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -r .value)
-          token=$(curl -sSf https://opencode.ai/console/auth/oauth/token \
-            -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
-            -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
-            -d client_id=sk_56a61b12-2896-4d0b-90bd-2a822ba23dbc \
-            -d subject_token="$oidc" | jq -r .access_token)
-          echo "::add-mask::$token"
-          echo "OPENCODE_API_KEY=$token" >> "$GITHUB_ENV"
-
       - name: Generate release notes
+        continue-on-error: true
+        timeout-minutes: 5
         env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           OPENCODE_MODEL: ${{ vars.OPENCODE_MODEL }}
         run: |
           python3 .github/scripts/generate_release_notes.py \
