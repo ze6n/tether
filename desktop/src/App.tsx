@@ -11,6 +11,7 @@ import { FileManagerSplitView } from "./components/files/FileManagerSplitView";
 import { HostVerificationModal } from "./components/HostVerificationModal";
 import { initAutoUpdater } from "./lib/updater";
 import "./App.css";
+// Temporary test marker for v26.6.5 release notes
 
 const appWindow = getCurrentWindow();
 
