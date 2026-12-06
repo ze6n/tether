@@ -16,6 +16,9 @@ const MAX_RELEASE_NOTE_GROUPS = 6;
 const MAX_ITEMS_PER_GROUP = 8;
 const MAX_ITEM_LENGTH = 220;
 const GITHUB_RELEASES_URL = "https://api.github.com/repos/ze6n/tether/releases?per_page=20";
+const GITHUB_RELEASES_PAGE_URL = "https://github.com/ze6n/tether/releases";
+const INTERNAL_COMMIT_LINE_RE = /^(?:chore|ci|build|docs|style|refactor|test)(?:\([^)]*\))?!?:\s*/i;
+const TRAILING_HASH_RE = /\s*\([0-9a-f]{7,40}\)\s*$/i;
 
 export function compareSemver(a: string, b: string): number {
   const parse = (v: string) =>
@@ -98,8 +101,8 @@ export function parseReleaseNoteBody(
     if (isIgnoredLine(plain)) continue;
 
     if (/^[-*]\s+/.test(line)) {
-      const cleaned = line.replace(/^[-*]\s+/, "").trim();
-      if (!cleaned) continue;
+      const cleaned = line.replace(/^[-*]\s+/, "").replace(TRAILING_HASH_RE, "").trim();
+      if (!cleaned || INTERNAL_COMMIT_LINE_RE.test(cleaned)) continue;
       totalItems += 1;
       if (items.length < MAX_ITEMS_PER_GROUP) {
         items.push(truncateItem(cleaned));
@@ -121,6 +124,15 @@ interface GitHubReleaseEntry {
   published_at?: string | null;
   draft?: boolean;
   prerelease?: boolean;
+}
+
+export function getReleaseUrl(version: string): string {
+  const clean = version.trim().replace(/^v/i, "");
+  return `${GITHUB_RELEASES_PAGE_URL}/tag/v${clean}`;
+}
+
+export function getReleaseHistoryUrl(): string {
+  return GITHUB_RELEASES_PAGE_URL;
 }
 
 export async function fetchMultiVersionReleaseNotes(

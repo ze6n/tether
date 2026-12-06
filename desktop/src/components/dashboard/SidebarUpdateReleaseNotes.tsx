@@ -1,4 +1,5 @@
-import type { ReleaseNoteGroup } from "../../lib/releaseNotes"
+import { ExternalLink } from "lucide-react"
+import { getReleaseHistoryUrl, getReleaseUrl, type ReleaseNoteGroup } from "../../lib/releaseNotes"
 
 function formatRelativeAge(isoDate: string): string | null {
   const parsed = Date.parse(isoDate)
@@ -6,11 +7,25 @@ function formatRelativeAge(isoDate: string): string | null {
 
   const diffMs = Math.max(0, Date.now() - parsed)
   const mins = Math.floor(diffMs / 60_000)
-  if (mins < 60) return mins <= 1 ? "just now" : `${mins}m ago`
+  if (mins < 60) return mins <= 1 ? "today" : `${mins}m ago`
   const hours = Math.floor(mins / 60)
   if (hours < 24) return `${hours}h ago`
   const days = Math.floor(hours / 24)
-  return days === 0 ? "today" : `${days}d ago`
+  return days <= 0 ? "today" : `${days}d ago`
+}
+
+function ReleaseLink({ href, children }: { href: string; children: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="mt-1 inline-flex items-center gap-1 rounded-sm text-xs leading-5 text-muted-foreground underline-offset-2 outline-none transition-colors hover:text-foreground hover:underline focus-visible:text-foreground"
+    >
+      {children}
+      <ExternalLink aria-hidden className="size-3 shrink-0" strokeWidth={2} />
+    </a>
+  )
 }
 
 interface SidebarUpdateReleaseNotesProps {
@@ -23,7 +38,6 @@ interface SidebarUpdateReleaseNotesProps {
 
 export function SidebarUpdateReleaseNotes({
   title,
-  actionHint,
   version,
   releaseNotes,
   omittedReleaseCount,
@@ -32,27 +46,41 @@ export function SidebarUpdateReleaseNotes({
   const primaryAge = primary?.releasedAt ? formatRelativeAge(primary.releasedAt) : null
 
   return (
-    <div className="flex max-h-[calc(var(--available-height)-0.5rem)] min-h-0 w-72 max-w-[min(24rem,calc(100vw-2rem))] flex-col text-left text-pretty">
-      <div className="shrink-0 border-b border-border/60 pb-2">
-        <div className="text-xs leading-5 font-semibold text-foreground">{title}</div>
-        <div className="mt-0.5 flex items-center justify-between gap-2 text-[11px] leading-4 text-muted-foreground">
-          <span>{primaryAge ? `v${version} · ${primaryAge}` : `v${version}`}</span>
-          <span>{actionHint}</span>
+    <div className="flex max-h-[calc(var(--available-height)-0.5rem)] min-h-0 w-fit max-w-[min(24rem,calc(100vw-2rem))] flex-col text-left text-pretty">
+      <div className="shrink-0 px-1">
+        <div className="whitespace-nowrap text-sm leading-5 font-medium text-foreground">
+          {title}
+        </div>
+        <div className="mt-0.5 text-xs leading-4 text-muted-foreground">
+          {primaryAge ? `v${version} · ${primaryAge}` : `v${version}`}
         </div>
       </div>
 
-      <div className="min-h-0 max-h-[min(24rem,calc(100vh-8rem))] overflow-y-auto pt-2.5 pr-1">
+      <div className="min-h-0 max-h-[min(28rem,calc(100vh-6rem))] overflow-y-auto px-1 pt-3 pb-1">
         {releaseNotes.map((group, index) => {
           const groupAge = group.releasedAt ? formatRelativeAge(group.releasedAt) : null
           const omittedItems = Math.max(0, group.totalItems - group.items.length)
+          const releaseUrl = getReleaseUrl(group.version)
+          const linkLabel =
+            group.stats ??
+            (omittedItems === 0
+              ? "View release on GitHub"
+              : `${omittedItems} more ${omittedItems === 1 ? "change" : "changes"} on GitHub`)
+          const generated = group.stats !== undefined
 
           return (
-            <section key={group.version} className={index > 0 ? "mt-3.5 border-t border-border/40 pt-3" : undefined}>
-              {index > 0 ? (
-                <h3 className="mb-1.5 text-[11px] leading-4 font-medium text-muted-foreground">
-                  {groupAge ? `v${group.version} · ${groupAge}` : `Changes in v${group.version}`}
+            <section key={group.version} className={index > 0 ? "mt-4" : undefined}>
+              {generated ? (
+                group.version !== version ? (
+                  <h3 className="mb-1 text-xs leading-4 font-medium text-muted-foreground">
+                    {groupAge ? `v${group.version} · ${groupAge}` : `v${group.version}`}
+                  </h3>
+                ) : null
+              ) : (
+                <h3 className="mb-2 text-xs leading-4 font-semibold text-foreground">
+                  {index === 0 ? "What's changed" : `Changes in v${group.version}`}
                 </h3>
-              ) : null}
+              )}
 
               {group.items.length > 0 ? (
                 <ul className="space-y-1.5 pl-4 text-xs leading-5 text-popover-foreground/90">
@@ -62,8 +90,7 @@ export function SidebarUpdateReleaseNotes({
                       <li key={`${group.version}-${itemIdx}`} className="list-disc break-words">
                         {highlight ? (
                           <>
-                            <strong className="font-semibold text-foreground">{highlight[1]}</strong>{" "}
-                            {highlight[2]}
+                            <strong>{highlight[1]}</strong> {highlight[2]}
                           </>
                         ) : (
                           item
@@ -75,24 +102,22 @@ export function SidebarUpdateReleaseNotes({
               ) : null}
 
               {group.footer ? (
-                <p className="mt-2 text-[11px] leading-4 font-medium text-muted-foreground">
+                <p className="mt-2 text-xs leading-5 font-semibold text-foreground">
                   {group.footer}
                 </p>
               ) : null}
 
-              {group.stats || omittedItems > 0 ? (
-                <p className="mt-1 text-[11px] leading-4 text-muted-foreground/80">
-                  {group.stats ?? `${omittedItems} more ${omittedItems === 1 ? "change" : "changes"}`}
-                </p>
-              ) : null}
+              <ReleaseLink href={releaseUrl}>{linkLabel}</ReleaseLink>
             </section>
           )
         })}
 
         {omittedReleaseCount > 0 ? (
-          <p className="mt-3 border-t border-border/40 pt-2 text-[11px] leading-4 text-muted-foreground">
-            {omittedReleaseCount} older {omittedReleaseCount === 1 ? "release" : "releases"} on GitHub
-          </p>
+          <div className="mt-3">
+            <ReleaseLink href={getReleaseHistoryUrl()}>
+              {`${omittedReleaseCount} older ${omittedReleaseCount === 1 ? "release" : "releases"} on GitHub`}
+            </ReleaseLink>
+          </div>
         ) : null}
       </div>
     </div>

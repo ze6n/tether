@@ -246,7 +246,7 @@ jobs:
           token=$(curl -sSf https://opencode.ai/console/auth/oauth/token \
             -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
             -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
-            -d client_id=sk_8283c7d1-a6b6-4201-b36d-d818f6d5c2c3 \
+            -d client_id=sk_56a61b12-2896-4d0b-90bd-2a822ba23dbc \
             -d subject_token="$oidc" | jq -r .access_token)
           echo "::add-mask::$token"
           echo "OPENCODE_API_KEY=$token" >> "$GITHUB_ENV"

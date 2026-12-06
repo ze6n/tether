@@ -17,6 +17,10 @@ DEFAULT_API_URL = "https://opencode.ai/zen/v1/chat/completions"
 DEFAULT_MODEL = "deepseek-v4.1-flash-free"
 MAX_HIGHLIGHTS = 7
 FIX_PERF_RE = re.compile(r"^(fix|perf)(?:\([^)]*\))?!?:", re.IGNORECASE)
+INTERNAL_COMMIT_RE = re.compile(
+    r"^(chore|ci|build|docs|style|refactor|test)(?:\([^)]*\))?!?:",
+    re.IGNORECASE,
+)
 
 SYSTEM_INSTRUCTIONS = """Write up to 7 bullet points for the Tether SSH desktop app update popover.
 
@@ -100,6 +104,20 @@ def build_raw_changelog(current_tag: str, prev_tag: str, commits: list[Commit]) 
     return "\n".join(lines)
 
 
+def build_fallback_summary(current_tag: str, prev_tag: str, commits: list[Commit]) -> str:
+    """Build a concise fallback summary when the LLM is unavailable."""
+    visible = [c for c in commits if not INTERNAL_COMMIT_RE.match(c.subject)]
+    if not visible:
+        return f"**{current_tag}** · Maintenance and internal updates."
+
+    lines = [f"**{current_tag}**", ""]
+    for commit in reversed(visible[:MAX_HIGHLIGHTS]):
+        subject = re.sub(r"^[a-z]+(?:\([^)]*\))?!?:\s*", "", commit.subject, flags=re.IGNORECASE).strip()
+        if subject:
+            lines.append(f"- {subject[0].upper()}{subject[1:]}")
+    return "\n".join(lines)
+
+
 def strip_json_fences(text: str) -> str:
     stripped = text.strip()
     if stripped.startswith("```"):
@@ -165,7 +183,7 @@ def format_summary(version: str, commits: list[Commit], highlights: list[dict]) 
         covered.update(valid_ids)
         bullets.append(f"- **{label}.** {detail}")
 
-    if not bullets and commits:
+    if not bullets and not remaining_kinds and commits:
         raise ValueError("Model returned zero valid highlights")
 
     remaining_kinds: list[str] = []
@@ -227,7 +245,7 @@ def main() -> int:
     model = os.environ.get("OPENCODE_MODEL", "").strip() or DEFAULT_MODEL
     api_url = os.environ.get("OPENCODE_API_URL", "").strip() or DEFAULT_API_URL
 
-    summary_text = raw_changelog
+    summary_text = build_fallback_summary(args.tag, prev_tag, commits)
     full_text = raw_changelog
 
     if api_key and commits:
