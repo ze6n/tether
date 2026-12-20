@@ -45,6 +45,42 @@ fn resolve_folder_arg(arg: &str) -> Option<String> {
     }
 }
 
+fn resolve_folder_from_args<I>(args: I) -> Option<String>
+where
+    I: IntoIterator<Item = String>,
+{
+    let mut iter = args.into_iter();
+    let mut expect_dir_value = false;
+
+    while let Some(arg) = iter.next() {
+        if expect_dir_value {
+            expect_dir_value = false;
+            if let Some(folder) = resolve_folder_arg(&arg) {
+                return Some(folder);
+            }
+            continue;
+        }
+
+        if let Some(dir) = arg.strip_prefix("--working-directory=") {
+            if let Some(folder) = resolve_folder_arg(dir) {
+                return Some(folder);
+            }
+        } else if let Some(dir) = arg.strip_prefix("--cwd=") {
+            if let Some(folder) = resolve_folder_arg(dir) {
+                return Some(folder);
+            }
+        } else if arg == "--working-directory" || arg == "--cwd" {
+            expect_dir_value = true;
+        } else if arg.starts_with('-') {
+            continue;
+        } else if let Some(folder) = resolve_folder_arg(&arg) {
+            return Some(folder);
+        }
+    }
+
+    None
+}
+
 #[tauri::command]
 fn get_initial_folder_tab() -> Option<String> {
     CLI_FRONTEND_READY.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -412,11 +448,8 @@ pub fn run() {
             let _ = window.unminimize();
             let _ = window.set_focus();
         }
-        for arg in argv.into_iter().skip(1) {
-            if let Some(folder) = resolve_folder_arg(&arg) {
-                let _ = app.emit("open-folder-tab", folder);
-                break;
-            }
+        if let Some(folder) = resolve_folder_from_args(argv.into_iter().skip(1)) {
+            let _ = app.emit("open-folder-tab", folder);
         }
     }));
 
@@ -437,12 +470,9 @@ pub fn run() {
         .setup(|app| {
             use tauri::Manager;
 
-            for arg in std::env::args().skip(1) {
-                if let Some(folder) = resolve_folder_arg(&arg) {
-                    if let Ok(mut lock) = CLI_INITIAL_FOLDER.lock() {
-                        *lock = Some(folder);
-                    }
-                    break;
+            if let Some(folder) = resolve_folder_from_args(std::env::args().skip(1)) {
+                if let Ok(mut lock) = CLI_INITIAL_FOLDER.lock() {
+                    *lock = Some(folder);
                 }
             }
 
@@ -456,6 +486,7 @@ pub fn run() {
                 if !context_menu_win::is_windows_context_menu_registered() {
                     let _ = context_menu_win::register_windows_context_menu();
                 }
+                let _ = context_menu_win::register_app_paths();
             }
 
             let db_state = db::init_db(app.handle())?;

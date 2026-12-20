@@ -41,6 +41,24 @@ pub fn register_windows_context_menu() -> Result<(), String> {
 }
 
 #[cfg(target_os = "windows")]
+pub fn register_app_paths() -> Result<(), String> {
+    let current_exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe_path = current_exe.to_str().ok_or("Invalid executable path")?;
+    let exe_name = current_exe
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or("Invalid executable path")?;
+    let subkey = format!(
+        "Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\{exe_name}"
+    );
+
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let (key, _) = hkcu.create_subkey(&subkey).map_err(|e| e.to_string())?;
+    key.set_value("", &exe_path).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
 pub fn is_windows_context_menu_registered() -> bool {
     let Ok(expected_cmd) = expected_command_string() else {
         return false;
