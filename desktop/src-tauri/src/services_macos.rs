@@ -131,13 +131,17 @@ extern "C" fn open_tab_method(
                 }
             }
 
-            if FRONTEND_READY.load(Ordering::SeqCst) {
-                if let Ok(app_lock) = APP_HANDLE.lock() {
-                    if let Some(ref app) = *app_lock {
-                        let _ = app.emit("open-folder-tab", &target_dir);
-                    }
+            // Always emit open-folder-tab so the terminal tab is created
+            // when the service runs. Also store in INITIAL_FOLDER as fallback
+            // for cases where the frontend hasn't initialized yet.
+            if let Ok(app_lock) = APP_HANDLE.lock() {
+                if let Some(ref app) = *app_lock {
+                    let _ = app.emit("open-folder-tab", &target_dir);
                 }
-            } else if let Ok(mut lock) = INITIAL_FOLDER.lock() {
+            }
+
+            // Store as fallback in case frontend hasn't initialized FRONTEND_READY yet
+            if let Ok(mut lock) = INITIAL_FOLDER.lock() {
                 *lock = Some(target_dir);
             }
         }
