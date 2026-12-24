@@ -6,6 +6,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "ui"
+import { Terminal } from "lucide-react"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
   Add01Icon,
@@ -21,6 +22,7 @@ import { OsIcon } from "../OsIcon"
 import type { StoredHost, HostFormData, HostOsDetectedPayload } from "../../types"
 
 interface HostsViewProps {
+  onOpenLocalTerminal: () => void
   onAddHost?: () => void
   onConnectHost?: (host: StoredHost) => void
 }
@@ -107,7 +109,7 @@ export async function loadSavedHosts(): Promise<StoredHost[]> {
   }
 }
 
-export function HostsView({ onAddHost, onConnectHost }: HostsViewProps) {
+export function HostsView({ onOpenLocalTerminal, onAddHost, onConnectHost }: HostsViewProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [editingHostId, setEditingHostId] = useState<string | null>(null)
   const [formData, setFormData] = useState<HostFormData>(loadDraft)
@@ -214,19 +216,20 @@ export function HostsView({ onAddHost, onConnectHost }: HostsViewProps) {
 
   return (
     <div className="flex flex-col flex-1 h-full min-h-0 overflow-hidden">
-      {/* Header with side heading and "Add Host" button */}
       <div className="flex items-center justify-between px-6 py-4 border-b border-border/60">
         <h2 className="text-lg font-semibold tracking-tight text-foreground font-heading">
           Hosts
         </h2>
-        <Button
-          size="sm"
-          className="gap-1.5"
-          onClick={handleOpenSheet}
-        >
-          <HugeiconsIcon icon={Add01Icon} strokeWidth={2} className="size-3.5" />
-          <span>Add Host</span>
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" className="gap-1.5" onClick={onOpenLocalTerminal}>
+            <Terminal className="size-3.5" />
+            <span>Local</span>
+          </Button>
+          <Button size="sm" className="gap-1.5" onClick={handleOpenSheet}>
+            <HugeiconsIcon icon={Add01Icon} strokeWidth={2} className="size-3.5" />
+            <span>Add Host</span>
+          </Button>
+        </div>
       </div>
 
       {/* Main content area */}

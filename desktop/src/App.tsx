@@ -11,7 +11,6 @@ import { FileManagerSplitView } from "./components/files/FileManagerSplitView";
 import { HostVerificationModal } from "./components/HostVerificationModal";
 import { initAutoUpdater } from "./lib/updater";
 import "./App.css";
-// Temporary test marker for v26.6.5 release notes
 
 const appWindow = getCurrentWindow();
 
@@ -146,6 +145,12 @@ function App() {
     setTabs((prev) => [...prev, newTab]);
     setActiveTabId(newId);
   }, []);
+
+  const handleOpenLocalTerminal = () => {
+    const id = `tab-${Date.now()}`;
+    setTabs((prev) => [...prev, { id, title: "Local Terminal", type: "terminal" }]);
+    setActiveTabId(id);
+  };
 
   const handleConnectHost = (host: StoredHost) => {
     const newId = `tab-${Date.now()}`;
@@ -387,6 +392,7 @@ function App() {
           if (activeTabId === "home") {
             return (
               <DashboardView
+                onOpenLocalTerminal={handleOpenLocalTerminal}
                 onConnectHost={handleConnectHost}
                 onConnectSftpHost={(host) => {
                   setPendingSftpHost(host);
