@@ -14,6 +14,13 @@ pub struct VaultKeyManager {
 }
 
 impl VaultKeyManager {
+    #[cfg(test)]
+    pub(crate) fn ephemeral() -> Self {
+        let mut key = Zeroizing::new([0u8; 32]);
+        OsRng.fill_bytes(key.as_mut());
+        Self { cached_key: Mutex::new(Some(key)) }
+    }
+
     pub fn new() -> Self {
         Self {
             cached_key: Mutex::new(None),

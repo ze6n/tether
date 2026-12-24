@@ -163,4 +163,37 @@ mod tests {
         assert_eq!(next.pending().len(), 1);
         assert_eq!(next.pending()[0].alias, "new");
     }
+
+    #[test]
+    fn restores_pending_and_decisions_across_scans() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE ssh_discovery (id INTEGER PRIMARY KEY, snapshot_encrypted BLOB);
+             CREATE TABLE hosts (hostname_encrypted BLOB, port INTEGER, username_encrypted BLOB);",
+        )
+        .unwrap();
+        let vault = VaultKeyManager::ephemeral();
+        let refresh = |text| {
+            scan(&conn, &vault, parse(text).unwrap()).unwrap();
+            Snapshot::load(&conn, &vault).unwrap().unwrap()
+        };
+        assert!(refresh("").pending().is_empty());
+        let text = "Host alpha beta gamma delta";
+        let mut snapshot = refresh(text);
+        assert_eq!(snapshot.pending().len(), 4);
+        snapshot.resolve("ALPHA", false);
+        snapshot.resolve("beta", true);
+        snapshot.store(&conn, &vault).unwrap();
+        conn.execute(
+            "INSERT INTO hosts VALUES (?1, 22, NULL)",
+            [vault.encrypt(b"gamma").unwrap()],
+        )
+        .unwrap();
+        let pending = refresh(text).pending();
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].alias, "delta");
+        assert_eq!(refresh(text).pending(), pending);
+        assert!(refresh("").pending().is_empty());
+        assert!(refresh("Host alpha beta").pending().is_empty());
+    }
 }

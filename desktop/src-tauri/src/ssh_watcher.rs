@@ -108,3 +108,35 @@ pub fn dismiss_ssh_host(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn reads_creation_and_replacement_and_rejects_partial_writes() {
+        let dir = std::env::temp_dir().join(format!("tether-watch-{}", rand::random::<u64>()));
+        fs::create_dir(&dir).await.unwrap();
+        let path = dir.join("config");
+        assert_eq!(stamp(&path).await.unwrap(), None);
+        assert!(read_stable(&path, None).await.unwrap().is_empty());
+        fs::write(&path, "Host first").await.unwrap();
+        let old = stamp(&path).await.unwrap();
+        let replacement = dir.join("replacement");
+        fs::write(&replacement, "Host second\nUser admin")
+            .await
+            .unwrap();
+        fs::rename(&replacement, &path).await.unwrap();
+        assert!(read_stable(&path, old).await.is_err());
+        let current = stamp(&path).await.unwrap();
+        assert_eq!(
+            read_stable(&path, current).await.unwrap()[0].alias,
+            "second"
+        );
+        fs::write(&path, "Host second\nPort ").await.unwrap();
+        assert!(read_stable(&path, stamp(&path).await.unwrap())
+            .await
+            .is_err());
+        fs::remove_dir_all(dir).await.unwrap();
+    }
+}

@@ -205,4 +205,29 @@ mod tests {
             ["digital-ocean", "legit-server"]
         );
     }
+
+    #[test]
+    fn filters_services_by_alias_address_and_inherited_user() {
+        for service in [
+            "github.com",
+            "ssh.github.com",
+            "GitLab.work",
+            "bitbucket.org",
+            "codeberg.org",
+            "ssh.dev.azure.com",
+            "git.internal",
+            "work-github",
+            "git-codecommit.us-east-1.amazonaws.com",
+        ] {
+            assert!(parse(&format!("Host {service}")).unwrap().is_empty());
+            assert!(parse(&format!("Host work\nHostName {service}"))
+                .unwrap()
+                .is_empty());
+        }
+        let text = "Host repo-*\n User git\nHost repo-a repo-b\nHost hidden\n ProxyCommand ignored\nHost vm\n IdentityFile ignored";
+        let hosts = parse(text).unwrap();
+        assert_eq!(hosts.len(), 1);
+        assert_eq!(hosts[0].alias, "vm");
+        assert_eq!(hosts[0].port, 22);
+    }
 }
