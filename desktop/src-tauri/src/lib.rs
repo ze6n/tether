@@ -8,6 +8,7 @@ pub mod pty;
 pub mod sftp;
 pub mod ssh;
 mod ssh_config;
+mod ssh_discovery;
 pub mod vault;
 
 pub mod context_menu_win;

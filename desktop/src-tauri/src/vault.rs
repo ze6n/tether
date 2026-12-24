@@ -45,6 +45,8 @@ pub struct StoredHostDto {
 
 #[derive(Debug, Deserialize)]
 pub struct SaveHostPayload {
+    #[serde(rename = "discoveryAlias")]
+    pub discovery_alias: Option<String>,
     pub id: Option<String>,
     pub ip: String,
     pub label: Option<String>,
@@ -316,11 +318,12 @@ pub fn save_host(
     vault: State<'_, VaultState>,
     payload: SaveHostPayload,
 ) -> Result<StoredHostDto, String> {
-    let conn = db
+    let mut db_guard = db
         .0
         .lock()
         .map_err(|e| format!("Failed to lock DB: {}", e))?;
 
+    let conn = db_guard.transaction().map_err(|e| e.to_string())?;
     let now = now_millis();
     let host_id = payload
         .id
@@ -385,6 +388,14 @@ pub fn save_host(
         )
         .ok()
         .flatten();
+
+    if let Some(alias) = &payload.discovery_alias {
+        if let Some(mut snapshot) = crate::ssh_discovery::Snapshot::load(&conn, &vault.0)? {
+            snapshot.resolve(alias, true);
+            snapshot.store(&conn, &vault.0)?;
+        }
+    }
+    conn.commit().map_err(|e| e.to_string())?;
 
     Ok(StoredHostDto {
         id: host_id,
