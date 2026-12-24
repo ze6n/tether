@@ -11,6 +11,13 @@ export interface Tab {
 
 export type DashboardSection = "hosts" | "sftp" | "keys" | "known-hosts" | "logs";
 
+export interface DiscoveredHost {
+  alias: string;
+  hostname: string;
+  username: string;
+  port: number;
+}
+
 export interface StoredHost {
   id: string;
   ip: string;

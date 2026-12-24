@@ -19,9 +19,11 @@ import { invoke } from "@tauri-apps/api/core"
 import { listen } from "@tauri-apps/api/event"
 import { AddHostForm, DEFAULT_HOST_FORM_DATA } from "./AddHostForm"
 import { OsIcon } from "../OsIcon"
-import type { StoredHost, HostFormData, HostOsDetectedPayload } from "../../types"
+import type { DiscoveredHost, StoredHost, HostFormData, HostOsDetectedPayload } from "../../types"
 
 interface HostsViewProps {
+  discovery: DiscoveredHost | null
+  onReviewClosed: () => void
   onOpenLocalTerminal: () => void
   onAddHost?: () => void
   onConnectHost?: (host: StoredHost) => void
@@ -109,7 +111,7 @@ export async function loadSavedHosts(): Promise<StoredHost[]> {
   }
 }
 
-export function HostsView({ onOpenLocalTerminal, onAddHost, onConnectHost }: HostsViewProps) {
+export function HostsView({ discovery, onReviewClosed, onOpenLocalTerminal, onAddHost, onConnectHost }: HostsViewProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [editingHostId, setEditingHostId] = useState<string | null>(null)
   const [formData, setFormData] = useState<HostFormData>(loadDraft)
@@ -131,6 +133,26 @@ export function HostsView({ onOpenLocalTerminal, onAddHost, onConnectHost }: Hos
       unlistenPromise.then((fn) => fn())
     }
   }, [])
+
+  useEffect(() => {
+    if (!discovery) return
+    setEditingHostId(null)
+    setFormData({
+      ...DEFAULT_HOST_FORM_DATA,
+      ip: discovery.hostname,
+      label: discovery.alias,
+      username: discovery.username,
+      port: discovery.port,
+    })
+    setIsOpen(true)
+  }, [discovery])
+
+  const closeSheet = () => {
+    setIsOpen(false)
+    setEditingHostId(null)
+    setFormData(DEFAULT_HOST_FORM_DATA)
+    if (discovery) onReviewClosed()
+  }
 
   // Saving a connection strictly requires at least IP/Hostname and Username
   const canSave = Boolean(
@@ -160,7 +182,7 @@ export function HostsView({ onOpenLocalTerminal, onAddHost, onConnectHost }: Hos
 
   const handleFormChange = (nextData: HostFormData) => {
     setFormData(nextData)
-    if (!editingHostId) {
+    if (!editingHostId && !discovery) {
       saveDraft(nextData)
     }
   }
@@ -175,6 +197,7 @@ export function HostsView({ onOpenLocalTerminal, onAddHost, onConnectHost }: Hos
     try {
       const saved = await invoke<StoredHost>("save_host", {
         payload: {
+          discoveryAlias: discovery?.alias,
           id: editingHostId || undefined,
           ip: hostIp,
           label: formData.label.trim() || undefined,
@@ -191,10 +214,8 @@ export function HostsView({ onOpenLocalTerminal, onAddHost, onConnectHost }: Hos
         setHosts((prev) => [saved, ...prev])
       }
 
-      setEditingHostId(null)
-      clearDraft()
-      setFormData(DEFAULT_HOST_FORM_DATA)
-      setIsOpen(false)
+      if (!discovery) clearDraft()
+      closeSheet()
     } catch (err) {
       console.error("Failed to save host to db:", err)
     }
@@ -327,11 +348,7 @@ export function HostsView({ onOpenLocalTerminal, onAddHost, onConnectHost }: Hos
       <Sheet
         open={isOpen}
         onOpenChange={(open) => {
-          setIsOpen(open)
-          if (!open) {
-            setEditingHostId(null)
-            setFormData(DEFAULT_HOST_FORM_DATA)
-          }
+          if (!open) closeSheet()
         }}
       >
         <SheetContent
@@ -355,11 +372,7 @@ export function HostsView({ onOpenLocalTerminal, onAddHost, onConnectHost }: Hos
             <Button
               variant="outline"
               size="sm"
-              onClick={() => {
-                setIsOpen(false)
-                setEditingHostId(null)
-                setFormData(DEFAULT_HOST_FORM_DATA)
-              }}
+              onClick={closeSheet}
             >
               Cancel
             </Button>

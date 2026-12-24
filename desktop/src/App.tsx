@@ -2,10 +2,11 @@ import React, { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Tab, StoredHost, HostOsDetectedPayload, HostVerificationRequest, RemoteHostTarget } from "./types";
+import { DiscoveredHost, Tab, StoredHost, HostOsDetectedPayload, HostVerificationRequest, RemoteHostTarget } from "./types";
 import { TitleBar } from "./components/TitleBar";
 import { NewTabSearch } from "./components/NewTabSearch";
 import { TerminalView } from "./components/TerminalView";
+import { SshConfigPrompt } from "./components/SshConfigPrompt";
 import { DashboardView } from "./components/DashboardView";
 import { FileManagerSplitView } from "./components/files/FileManagerSplitView";
 import { HostVerificationModal } from "./components/HostVerificationModal";
@@ -15,6 +16,7 @@ import "./App.css";
 const appWindow = getCurrentWindow();
 
 function App() {
+  const [discovery, setDiscovery] = useState<DiscoveredHost | null>(null);
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string>("home");
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -392,6 +394,8 @@ function App() {
           if (activeTabId === "home") {
             return (
               <DashboardView
+                discovery={discovery}
+                onReviewClosed={() => setDiscovery(null)}
                 onOpenLocalTerminal={handleOpenLocalTerminal}
                 onConnectHost={handleConnectHost}
                 onConnectSftpHost={(host) => {
@@ -404,6 +408,14 @@ function App() {
 
           return null;
         })()}
+        {!discovery && !activeVerification && (
+          <SshConfigPrompt
+            onReview={(host) => {
+              setDiscovery(host);
+              setActiveTabId("home");
+            }}
+          />
+        )}
       </main>
 
       {/* Global SSH Host Verification Dialog (TOFU & Mismatch Alert) */}

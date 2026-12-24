@@ -5,7 +5,7 @@ import { HostsView } from "./dashboard/HostsView"
 import { SftpView } from "./dashboard/SftpView"
 import { KeysView } from "./dashboard/KeysView"
 import { KnownHostsView } from "./dashboard/KnownHostsView"
-import type { DashboardSection, StoredHost, StoredSftpConnection } from "../types"
+import type { DashboardSection, DiscoveredHost, StoredHost, StoredSftpConnection } from "../types"
 
 const SECTION_TITLES: Record<DashboardSection, string> = {
   hosts: "Hosts",
@@ -16,13 +16,19 @@ const SECTION_TITLES: Record<DashboardSection, string> = {
 }
 
 interface DashboardViewProps {
+  discovery: DiscoveredHost | null
+  onReviewClosed: () => void
   onOpenLocalTerminal: () => void
   onConnectHost?: (host: StoredHost) => void
   onConnectSftpHost?: (connection: StoredSftpConnection) => void
 }
 
-export function DashboardView({ onOpenLocalTerminal, onConnectHost, onConnectSftpHost }: DashboardViewProps) {
+export function DashboardView({ discovery, onReviewClosed, onOpenLocalTerminal, onConnectHost, onConnectSftpHost }: DashboardViewProps) {
   const [activeSection, setActiveSection] = useState<DashboardSection>("hosts")
+
+  React.useEffect(() => {
+    if (discovery) setActiveSection("hosts")
+  }, [discovery])
 
   return (
     <SidebarProvider
@@ -39,7 +45,12 @@ export function DashboardView({ onOpenLocalTerminal, onConnectHost, onConnectSft
       />
       <SidebarInset className="flex flex-1 flex-col h-full min-h-0 bg-background select-none overflow-hidden">
         {activeSection === "hosts" ? (
-          <HostsView onOpenLocalTerminal={onOpenLocalTerminal} onConnectHost={onConnectHost} />
+          <HostsView
+            discovery={discovery}
+            onReviewClosed={onReviewClosed}
+            onOpenLocalTerminal={onOpenLocalTerminal}
+            onConnectHost={onConnectHost}
+          />
         ) : activeSection === "sftp" ? (
           <SftpView onConnectHost={onConnectSftpHost} />
         ) : activeSection === "keys" ? (
