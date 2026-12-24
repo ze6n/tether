@@ -316,6 +316,7 @@ pub fn get_hosts(
 pub fn save_host(
     db: State<'_, DbState>,
     vault: State<'_, VaultState>,
+    discovery: State<'_, crate::ssh_watcher::WatchState>,
     payload: SaveHostPayload,
 ) -> Result<StoredHostDto, String> {
     let mut db_guard = db
@@ -396,6 +397,7 @@ pub fn save_host(
         }
     }
     conn.commit().map_err(|e| e.to_string())?;
+    discovery.hosts_changed.store(true, std::sync::atomic::Ordering::Release);
 
     Ok(StoredHostDto {
         id: host_id,
