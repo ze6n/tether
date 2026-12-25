@@ -2,10 +2,11 @@ import React, { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Tab, HostOsDetectedPayload, HostVerificationRequest } from "./types";
+import { Tab, HostOsDetectedPayload, HostVerificationRequest, RemoteHostTarget } from "./types";
 import { TitleBar } from "./components/TitleBar";
 import { NewTabSearch } from "./components/NewTabSearch";
 import { TerminalView } from "./components/TerminalView";
+import { FileManagerSplitView } from "./components/files/FileManagerSplitView";
 import { HostVerificationModal } from "./components/HostVerificationModal";
 import "./App.css";
 
@@ -16,6 +17,7 @@ function App() {
   const [activeTabId, setActiveTabId] = useState<string>("home");
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [activeVerification, setActiveVerification] = useState<HostVerificationRequest | null>(null);
+  const [pendingSftpHost, setPendingSftpHost] = useState<RemoteHostTarget | null>(null);
   const [isTerminalSidebarOpen, setIsTerminalSidebarOpen] = useState<boolean>(() => {
     try {
       return localStorage.getItem("ssh_client_terminal_sidebar_open") === "true";
@@ -251,6 +253,18 @@ function App() {
             </div>
           ))}
 
+        {/* Dual-Pane File Manager (Persistent in DOM to maintain SSH connection & active transfers across tab switches) */}
+        <div
+          className={`w-full h-full absolute inset-0 ${
+            activeTabId === "file-transfer" ? "block" : "hidden pointer-events-none"
+          }`}
+        >
+          <FileManagerSplitView
+            onNavigateToHosts={() => setActiveTabId("home")}
+            pendingHost={pendingSftpHost}
+            onPendingHostHandled={() => setPendingSftpHost(null)}
+          />
+        </div>
 
         {/* Dynamic Non-Persistent Views (New Tab & Home Dashboard) */}
         {(() => {
