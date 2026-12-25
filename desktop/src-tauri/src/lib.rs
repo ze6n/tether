@@ -9,6 +9,89 @@ pub mod sftp;
 pub mod ssh;
 pub mod vault;
 
+pub mod context_menu_win;
+
+#[cfg(target_os = "macos")]
+pub mod services_macos;
+
+static CLI_INITIAL_FOLDER: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+static CLI_FRONTEND_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn resolve_folder_arg(arg: &str) -> Option<String> {
+    let trimmed = arg.trim().trim_matches('"');
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    #[cfg(target_os = "windows")]
+    let normalized = {
+        let bytes = trimmed.as_bytes();
+        if bytes.len() == 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+            format!("{}\\", trimmed)
+        } else {
+            trimmed.to_string()
+        }
+    };
+    #[cfg(not(target_os = "windows"))]
+    let normalized = trimmed.to_string();
+
+    let path = std::path::Path::new(&normalized);
+    if path.is_dir() {
+        Some(normalized)
+    } else if path.is_file() {
+        path.parent().map(|p| p.to_string_lossy().to_string())
+    } else {
+        None
+    }
+}
+
+fn resolve_folder_from_args<I>(args: I) -> Option<String>
+where
+    I: IntoIterator<Item = String>,
+{
+    let mut iter = args.into_iter();
+    let mut expect_dir_value = false;
+
+    while let Some(arg) = iter.next() {
+        if expect_dir_value {
+            expect_dir_value = false;
+            if let Some(folder) = resolve_folder_arg(&arg) {
+                return Some(folder);
+            }
+            continue;
+        }
+
+        if let Some(dir) = arg.strip_prefix("--working-directory=") {
+            if let Some(folder) = resolve_folder_arg(dir) {
+                return Some(folder);
+            }
+        } else if let Some(dir) = arg.strip_prefix("--cwd=") {
+            if let Some(folder) = resolve_folder_arg(dir) {
+                return Some(folder);
+            }
+        } else if arg == "--working-directory" || arg == "--cwd" {
+            expect_dir_value = true;
+        } else if arg.starts_with('-') {
+            continue;
+        } else if let Some(folder) = resolve_folder_arg(&arg) {
+            return Some(folder);
+        }
+    }
+
+    None
+}
+
+#[tauri::command]
+fn get_initial_folder_tab() -> Option<String> {
+    CLI_FRONTEND_READY.store(true, std::sync::atomic::Ordering::SeqCst);
+    #[cfg(target_os = "macos")]
+    if let Some(folder) = services_macos::get_pending_initial_folder() {
+        return Some(folder);
+    }
+    CLI_INITIAL_FOLDER.lock().ok().and_then(|mut lock| lock.take())
+}
+
+
 #[tauri::command]
 fn read_clipboard() -> Result<String, String> {
     let mut clipboard = arboard::Clipboard::new().map_err(|e| e.to_string())?;
@@ -360,12 +443,15 @@ pub fn run() {
     let builder = tauri::Builder::default();
 
     #[cfg(not(debug_assertions))]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-        use tauri::Manager;
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+        use tauri::{Emitter, Manager};
         if let Some(window) = app.get_webview_window("main") {
             let _ = window.show();
             let _ = window.unminimize();
             let _ = window.set_focus();
+        }
+        if let Some(folder) = resolve_folder_from_args(argv.into_iter().skip(1)) {
+            let _ = app.emit("open-folder-tab", folder);
         }
     }));
 
@@ -383,6 +469,24 @@ pub fn run() {
         .manage(host_verification::HostVerificationManager::new())
         .setup(|app| {
             use tauri::Manager;
+
+            if let Some(folder) = resolve_folder_from_args(std::env::args().skip(1)) {
+                if let Ok(mut lock) = CLI_INITIAL_FOLDER.lock() {
+                    *lock = Some(folder);
+                }
+            }
+
+            #[cfg(target_os = "macos")]
+            {
+                services_macos::init_services_provider(app.handle());
+            }
+
+            #[cfg(target_os = "windows")]
+            {
+                if !context_menu_win::is_windows_context_menu_registered() {
+                    let _ = context_menu_win::register_windows_context_menu();
+                }
+                let _ = context_menu_win::register_app_paths();
             }
 
             let db_state = db::init_db(app.handle())?;
@@ -480,6 +584,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            get_initial_folder_tab,
             show_traffic_lights,
             read_clipboard,
             write_clipboard,
@@ -515,6 +620,39 @@ pub fn run() {
             sftp::start_file_transfer,
             sftp::cancel_file_transfer,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            if let tauri::RunEvent::Opened { urls } = event {
+                use tauri::{Emitter, Manager};
+                for url in urls {
+                    if let Ok(path) = url.to_file_path() {
+                        let target = if path.is_dir() {
+                            Some(path)
+                        } else if path.is_file() {
+                            path.parent().map(|p| p.to_path_buf())
+                        } else {
+                            None
+                        };
+                        if let Some(dir) = target {
+                            let dir_str = dir.to_string_lossy().to_string();
+                            if let Some(window) = app.get_webview_window("main") {
+                                let _ = window.show();
+                                let _ = window.unminimize();
+                                let _ = window.set_focus();
+                            }
+                            if CLI_FRONTEND_READY.load(std::sync::atomic::Ordering::SeqCst) {
+                                let _ = app.emit("open-folder-tab", dir_str);
+                            } else if let Ok(mut lock) = CLI_INITIAL_FOLDER.lock() {
+                                *lock = Some(dir_str);
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+            #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+            let _ = (app, event);
+        });
 }

@@ -37,6 +37,30 @@ function App() {
     });
   }, []);
 
+  const openFolderTab = useCallback((folderPath: string) => {
+    if (!folderPath) return;
+    const isUnixRoot = folderPath === "/";
+    const isWindowsDriveRoot = /^[a-zA-Z]:[/\\]?$/.test(folderPath);
+    const cleanPath = isUnixRoot
+      ? "/"
+      : isWindowsDriveRoot
+      ? `${folderPath[0]}:\\`
+      : folderPath.replace(/[/\\]+$/, "");
+    const folderName = isUnixRoot
+      ? "/"
+      : isWindowsDriveRoot
+      ? `${folderPath[0]}:\\`
+      : cleanPath.split(/[/\\]/).filter(Boolean).pop() || cleanPath || "Terminal";
+    const newId = `tab-${Date.now()}`;
+    const newTab: Tab = {
+      id: newId,
+      title: folderName,
+      type: "terminal",
+      cwd: cleanPath,
+    };
+    setTabs((prev) => [...prev, newTab]);
+    setActiveTabId(newId);
+  }, []);
 
   useEffect(() => {
     invoke("show_traffic_lights").catch((e) =>
@@ -73,8 +97,39 @@ function App() {
       }
     );
 
+    let isCancelled = false;
+    let unlistenFolderTab: (() => void) | null = null;
+
+    (async () => {
+      const unlisten = await listen<string>("open-folder-tab", (event) => {
+        if (event.payload) {
+          openFolderTab(event.payload);
+        }
+      });
+      if (isCancelled) {
+        unlisten();
+        return;
+      }
+      unlistenFolderTab = unlisten;
+
+      try {
+        const folder = await invoke<string | null>("get_initial_folder_tab");
+        if (!isCancelled && folder) {
+          openFolderTab(folder);
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    })();
+
+    return () => {
+      isCancelled = true;
+      unlistenFsPromise.then((fn) => fn());
+      unlistenOsPromise.then((fn) => fn());
+      unlistenVerifyPromise.then((fn) => fn());
+      unlistenFolderTab?.();
     };
-  }, []);
+  }, [openFolderTab]);
 
   const handleNewTab = useCallback(() => {
     const newId = `tab-${Date.now()}`;
