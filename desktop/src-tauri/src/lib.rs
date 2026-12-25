@@ -1,7 +1,10 @@
 pub mod crypto;
 pub mod db;
 pub mod history;
+pub mod host_verification;
+pub mod os_detector;
 pub mod pty;
+pub mod ssh;
 pub mod vault;
 
 #[tauri::command]
@@ -371,7 +374,9 @@ pub fn run() {
                 .build(),
         )
         .manage(pty::PtyManager::new())
+        .manage(ssh::SshSessionManager::new())
         .manage(vault::VaultState(crypto::VaultKeyManager::new()))
+        .manage(host_verification::HostVerificationManager::new())
         .setup(|app| {
             use tauri::Manager;
             }
@@ -478,6 +483,7 @@ pub fn run() {
             pty::write_pty,
             pty::resize_pty,
             pty::close_pty,
+            ssh::spawn_ssh_session,
             history::get_terminal_history,
             vault::get_keys,
             vault::get_key_private,
@@ -491,6 +497,7 @@ pub fn run() {
             vault::get_sftp_connections,
             vault::save_sftp_connection,
             vault::delete_sftp_connection,
+            host_verification::respond_host_verification,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

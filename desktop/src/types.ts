@@ -60,3 +60,20 @@ export interface StoredKnownHost {
   fingerprint: string;
   createdAt: number;
 }
+
+export interface HostOsDetectedPayload {
+  hostId: string;
+  osName: string;
+  tabId?: string;
+}
+
+export interface HostVerificationRequest {
+  verificationId: string;
+  tabId: string;
+  hostname: string;
+  port: number;
+  keyType: string;
+  fingerprint: string;
+  status: "not_found" | "mismatch";
+  previousFingerprint?: string;
+}
