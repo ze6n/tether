@@ -10,6 +10,7 @@ import { SshConfigPrompt } from "./components/SshConfigPrompt";
 import { DashboardView } from "./components/DashboardView";
 import { FileManagerSplitView } from "./components/files/FileManagerSplitView";
 import { HostVerificationModal } from "./components/HostVerificationModal";
+import { initAutoUpdater } from "./lib/updater";
 import "./App.css";
 
 const appWindow = getCurrentWindow();
@@ -65,6 +66,8 @@ function App() {
   }, []);
 
   useEffect(() => {
+    const stopUpdater = initAutoUpdater();
+
     invoke("show_traffic_lights").catch((e) =>
       console.error("Failed to show traffic lights on mount:", e)
     );
@@ -126,6 +129,7 @@ function App() {
 
     return () => {
       isCancelled = true;
+      stopUpdater();
       unlistenFsPromise.then((fn) => fn());
       unlistenOsPromise.then((fn) => fn());
       unlistenVerifyPromise.then((fn) => fn());

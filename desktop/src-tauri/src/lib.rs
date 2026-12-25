@@ -94,7 +94,6 @@ fn get_initial_folder_tab() -> Option<String> {
     CLI_INITIAL_FOLDER.lock().ok().and_then(|mut lock| lock.take())
 }
 
-
 #[tauri::command]
 fn read_clipboard() -> Result<String, String> {
     let mut clipboard = arboard::Clipboard::new().map_err(|e| e.to_string())?;
@@ -106,7 +105,6 @@ fn write_clipboard(text: String) -> Result<(), String> {
     let mut clipboard = arboard::Clipboard::new().map_err(|e| e.to_string())?;
     clipboard.set_text(text).map_err(|e| e.to_string())
 }
-
 
 #[cfg(target_os = "macos")]
 fn set_traffic_lights_hidden(window: &tauri::WebviewWindow, hidden: bool) {
@@ -439,7 +437,7 @@ fn setup_window_fullscreen_listeners(window: &tauri::WebviewWindow) {
             );
         }
     }
-}
+} 
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -459,6 +457,8 @@ pub fn run() {
     }));
 
     builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .plugin(
             tauri_plugin_snap_layout::init()
                 .button_id("titlebar-maximize")
@@ -625,7 +625,7 @@ pub fn run() {
             sftp::sftp_delete_path,
             sftp::sftp_rename,
             sftp::start_file_transfer,
-            sftp::cancel_file_transfer,
+            sftp::cancel_file_transfer
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

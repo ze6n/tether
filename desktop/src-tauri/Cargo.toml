@@ -5,6 +5,8 @@ description = "A Tauri App"
 authors = ["you"]
 edition = "2021"
 
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
 [lib]
 name = "tauri_app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
@@ -16,21 +18,23 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["macos-private-api"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tauri-plugin-snap-layout = "1"
-tauri-plugin-single-instance = "2"
+portable-pty = "0.9"
 rusqlite = { version = "0.31", features = ["bundled"] }
 chacha20poly1305 = "0.10"
 rand = "0.8"
 zeroize = { version = "1", features = ["derive"] }
 keyring = "2"
 hex = "0.4"
-base64 = "0.22"
-portable-pty = "0.9"
-arboard = "3.7.0"
 russh = { version = "0.64.1", features = ["rsa", "flate2"] }
 tokio = { version = "1.53.3", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "io-util"] }
+arboard = "3.7.0"
+tauri-plugin-updater = "2.14.0"
+tauri-plugin-process = "2.4.0"
+base64 = "0.22"
 russh-sftp = "3.0.1"
 tokio-util = "0.7"
+tauri-plugin-snap-layout = "1"
+tauri-plugin-single-instance = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
