@@ -1,3 +1,7 @@
+pub mod crypto;
+pub mod db;
+pub mod vault;
+
 #[cfg(target_os = "macos")]
 fn set_traffic_lights_hidden(window: &tauri::WebviewWindow, hidden: bool) {
     if let Ok(ns_win) = window.ns_window() {
@@ -351,10 +355,13 @@ pub fn run() {
                 .button_id("titlebar-maximize")
                 .build(),
         )
+        .manage(vault::VaultState(crypto::VaultKeyManager::new()))
         .setup(|app| {
             use tauri::Manager;
             }
 
+            let db_state = db::init_db(app.handle())?;
+            app.manage(db_state);
 
             if let Some(window) = app.get_webview_window("main") {
                 #[cfg(target_os = "macos")]
@@ -449,6 +456,18 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             show_traffic_lights,
+            vault::get_keys,
+            vault::get_key_private,
+            vault::save_key,
+            vault::delete_key,
+            vault::get_hosts,
+            vault::save_host,
+            vault::delete_host,
+            vault::get_known_hosts,
+            vault::delete_known_host,
+            vault::get_sftp_connections,
+            vault::save_sftp_connection,
+            vault::delete_sftp_connection,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
