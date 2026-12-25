@@ -2,10 +2,11 @@ import React, { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Tab, HostOsDetectedPayload, HostVerificationRequest, RemoteHostTarget } from "./types";
+import { Tab, StoredHost, HostOsDetectedPayload, HostVerificationRequest, RemoteHostTarget } from "./types";
 import { TitleBar } from "./components/TitleBar";
 import { NewTabSearch } from "./components/NewTabSearch";
 import { TerminalView } from "./components/TerminalView";
+import { DashboardView } from "./components/DashboardView";
 import { FileManagerSplitView } from "./components/files/FileManagerSplitView";
 import { HostVerificationModal } from "./components/HostVerificationModal";
 import "./App.css";
@@ -85,6 +86,25 @@ function App() {
     setTabs((prev) => [...prev, newTab]);
     setActiveTabId(newId);
   }, []);
+
+  const handleOpenLocalTerminal = () => {
+    const id = `tab-${Date.now()}`;
+    setTabs((prev) => [...prev, { id, title: "Local Terminal", type: "terminal" }]);
+    setActiveTabId(id);
+  };
+
+  const handleConnectHost = (host: StoredHost) => {
+    const newId = `tab-${Date.now()}`;
+    const newTab: Tab = {
+      id: newId,
+      title: host.label || host.ip,
+      type: "terminal",
+      hostId: host.id,
+      osName: host.osName,
+    };
+    setTabs((prev) => [...prev, newTab]);
+    setActiveTabId(newId);
+  };
 
   const closeTabById = useCallback((id: string) => {
     if (id === "home" || id === "file-transfer") return;
@@ -310,6 +330,18 @@ function App() {
             );
           }
 
+          if (activeTabId === "home") {
+            return (
+              <DashboardView
+                onOpenLocalTerminal={handleOpenLocalTerminal}
+                onConnectHost={handleConnectHost}
+                onConnectSftpHost={(host) => {
+                  setPendingSftpHost(host);
+                  setActiveTabId("file-transfer");
+                }}
+              />
+            );
+          }
 
           return null;
         })()}

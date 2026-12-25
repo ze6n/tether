@@ -9,6 +9,8 @@ export interface Tab {
   cwd?: string;
 }
 
+export type DashboardSection = "hosts" | "sftp" | "keys" | "known-hosts" | "logs";
+
 export interface StoredHost {
   id: string;
   ip: string;
