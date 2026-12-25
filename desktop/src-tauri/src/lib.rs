@@ -1,9 +1,11 @@
+pub mod fs_local;
 pub mod crypto;
 pub mod db;
 pub mod history;
 pub mod host_verification;
 pub mod os_detector;
 pub mod pty;
+pub mod sftp;
 pub mod ssh;
 pub mod vault;
 
@@ -375,7 +377,9 @@ pub fn run() {
         )
         .manage(pty::PtyManager::new())
         .manage(ssh::SshSessionManager::new())
+        .manage(sftp::SftpManager::new())
         .manage(vault::VaultState(crypto::VaultKeyManager::new()))
+        .manage(fs_local::FsLocalState::default())
         .manage(host_verification::HostVerificationManager::new())
         .setup(|app| {
             use tauri::Manager;
@@ -498,6 +502,18 @@ pub fn run() {
             vault::save_sftp_connection,
             vault::delete_sftp_connection,
             host_verification::respond_host_verification,
+            fs_local::fs_list_directory,
+            fs_local::fs_create_directory,
+            fs_local::fs_delete_path,
+            fs_local::fs_rename,
+            sftp::sftp_connect,
+            sftp::sftp_disconnect,
+            sftp::sftp_list_directory,
+            sftp::sftp_create_directory,
+            sftp::sftp_delete_path,
+            sftp::sftp_rename,
+            sftp::start_file_transfer,
+            sftp::cancel_file_transfer,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

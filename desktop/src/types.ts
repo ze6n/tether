@@ -77,3 +77,82 @@ export interface HostVerificationRequest {
   status: "not_found" | "mismatch";
   previousFingerprint?: string;
 }
+
+export interface LocalFileItem {
+  name: string;
+  path: string;
+  is_dir: boolean;
+  is_symlink: boolean;
+  is_hidden: boolean;
+  size: number;
+  modified_timestamp?: number;
+  readonly: boolean;
+  extension?: string;
+  kind: string;
+}
+
+export interface DirectoryListing {
+  current_path: string;
+  parent_path?: string;
+  home_path: string;
+  items: LocalFileItem[];
+  icons: Record<string, string>;
+}
+
+export interface RemoteFileItem {
+  name: string;
+  path: string;
+  is_dir: boolean;
+  is_symlink: boolean;
+  is_hidden: boolean;
+  size: number;
+  modified_timestamp?: number;
+  permissions: number;
+  permissions_str: string;
+  extension?: string;
+  kind: string;
+}
+
+export interface RemoteDirectoryListing {
+  current_path: string;
+  parent_path?: string;
+  home_path: string;
+  items: RemoteFileItem[];
+  icons: Record<string, string>;
+}
+
+type TransferDirection = "upload" | "download";
+
+type TransferStatus =
+  | "queued"
+  | "transferring"
+  | "paused"
+  | "completed"
+  | "failed"
+  | "cancelled";
+
+export interface TransferProgressPayload {
+  id: string;
+  source_path: string;
+  target_path: string;
+  direction: TransferDirection;
+  transferred_bytes: number;
+  total_bytes: number;
+  speed_bps: number;
+  status: TransferStatus;
+  error?: string;
+}
+
+export interface TransferQueueItem {
+  id: string;
+  source_path: string;
+  target_path: string;
+  filename: string;
+  direction: TransferDirection;
+  transferred_bytes: number;
+  total_bytes: number;
+  speed_bps: number;
+  status: TransferStatus;
+  error?: string;
+  created_at: number;
+}
