@@ -1,0 +1,415 @@
+name: Release
+run-name: ${{ github.ref_name }} - ${{ github.event.head_commit.message }}
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Runner 1: macOS (1 runner builds both Apple Silicon and Intel)
+          - os: macos-15
+            platform: macos
+            targets: "aarch64-apple-darwin x86_64-apple-darwin"
+
+          # Runner 2: Windows (1 runner builds both x64 and ARM64)
+          - os: bp-windows-latest-x64-4x
+            platform: windows
+            targets: "x86_64-pc-windows-msvc aarch64-pc-windows-msvc"
+
+          # Runner 3: Linux x64 (1 runner)
+          - os: bp-ubuntu-latest-x64-4x
+            platform: linux-x64
+            targets: "x86_64-unknown-linux-gnu"
+
+          # Runner 4: Linux ARM64 (1 runner)
+          - os: bp-ubuntu-latest-arm64-4x
+            platform: linux-arm64
+            targets: "aarch64-unknown-linux-gnu"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Add Rust targets
+        shell: bash
+        run: |
+          for target in ${{ matrix.targets }}; do
+            rustup target add "$target"
+          done
+
+      - name: Rust Cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './desktop/src-tauri -> target'
+
+      - name: Install Clang and MSVC for Windows ARM64
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+          $vs = & "$installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw "Visual Studio Build Tools not found" }
+          $options = @(
+            'modify', '--installPath', "`"$vs`"", '--quiet', '--norestart',
+            '--add', 'Microsoft.VisualStudio.Component.VC.Tools.ARM64',
+            '--add', 'Microsoft.VisualStudio.Component.VC.Llvm.Clang'
+          )
+          $setup = Start-Process "$installer\setup.exe" -ArgumentList $options -Wait -PassThru
+          if ($setup.ExitCode -notin 0, 3010) { throw "Build Tools setup failed with exit code $($setup.ExitCode)" }
+          $llvm = "$vs\VC\Tools\Llvm\x64\bin"
+          & "$llvm\clang.exe" --version
+          $llvm >> $env:GITHUB_PATH
+
+      - name: Install Linux dependencies (Ubuntu only)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libasound2-dev \
+            libssl-dev
+
+      - name: Install frontend dependencies
+        shell: bash
+        run: bun install
+
+      - name: Build frontend
+        shell: bash
+        run: bun run --cwd desktop build
+
+      - name: Build Tauri release and bundles with Signing
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          for target in ${{ matrix.targets }}; do
+            echo "=== Building Tauri target: $target ==="
+            bun run --cwd desktop tauri build --target "$target" --ci
+          done
+
+      - name: Stage release assets and package portables
+        shell: bash
+        run: |
+          mkdir -p dist
+
+          PYTHON_CMD="python3"
+          if ! command -v python3 >/dev/null 2>&1; then
+            PYTHON_CMD="python"
+          fi
+
+          $PYTHON_CMD -c "
+          import os, shutil, json, zipfile, tarfile
+
+          targets = '${{ matrix.targets }}'.split()
+          platform = '${{ matrix.platform }}'
+
+          valid_release_exts = ('.dmg', '.app.tar.gz', '-setup.exe', '.msi', '.AppImage', '.deb', '.zip', '.tar.gz')
+          ignored_basenames = {'control.tar.gz', 'data.tar.gz'}
+
+          staged_release = set()
+
+          target_plat_map = {
+              'aarch64-apple-darwin': ('darwin-aarch64', 'aarch64'),
+              'x86_64-apple-darwin': ('darwin-x86_64', 'x64'),
+              'x86_64-pc-windows-msvc': ('windows-x86_64', 'x64'),
+              'aarch64-pc-windows-msvc': ('windows-aarch64', 'arm64'),
+              'x86_64-unknown-linux-gnu': ('linux-x86_64', 'amd64'),
+              'aarch64-unknown-linux-gnu': ('linux-aarch64', 'arm64'),
+          }
+
+          for target in targets:
+              tauri_plat, arch = target_plat_map.get(target, (target, 'unknown'))
+              search_dirs = [
+                  f'target/{target}/release/bundle',
+                  f'desktop/src-tauri/target/{target}/release/bundle',
+                  'target/release/bundle',
+                  'desktop/src-tauri/target/release/bundle'
+              ]
+
+              target_sigs = {}
+              target_staged = set()
+
+              for d in search_dirs:
+                  if os.path.exists(d):
+                      for root, _, files in os.walk(d):
+                          for f in files:
+                              if f in ignored_basenames:
+                                  continue
+                              src = os.path.join(root, f)
+
+                              dest_name = f
+                              if 'macos' in platform:
+                                  if f.lower() == 'tether.app.tar.gz':
+                                      dest_name = f'Tether-{arch}.app.tar.gz'
+                                  elif f.lower() == 'tether.app.tar.gz.sig':
+                                      dest_name = f'Tether-{arch}.app.tar.gz.sig'
+                                  elif f.lower().endswith('.dmg') and f'-{arch}' not in f:
+                                      dest_name = f.replace('.dmg', f'-{arch}.dmg')
+
+                              dest_name = dest_name.replace('_', '-')
+
+                              if f.endswith('.sig'):
+                                  with open(src, 'r', encoding='utf-8') as sf:
+                                      target_sigs[dest_name] = sf.read().strip()
+                                  print(f'Captured signature for {target}: {dest_name}')
+                              elif any(dest_name.endswith(ext) for ext in valid_release_exts):
+                                  if dest_name not in staged_release:
+                                      shutil.copy2(src, os.path.join('dist', dest_name))
+                                      staged_release.add(dest_name)
+                                      target_staged.add(dest_name)
+                                      print(f'Staged release installer: {dest_name}')
+
+              # Package standalone portable archive
+              bin_name = 'Tether.exe' if 'windows' in platform else 'Tether'
+              bin_search_paths = [
+                  f'target/{target}/release/{bin_name}',
+                  f'desktop/src-tauri/target/{target}/release/{bin_name}',
+              ]
+              found_bin = next((p for p in bin_search_paths if os.path.isfile(p)), None)
+
+              if found_bin:
+                  if 'windows' in platform:
+                      portable_zip = os.path.join('dist', f'Tether-windows-{arch}-portable.zip')
+                      with zipfile.ZipFile(portable_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
+                          zf.write(found_bin, arcname='Tether.exe')
+                      staged_release.add(os.path.basename(portable_zip))
+                      print(f'Packaged portable Windows zip: {portable_zip}')
+                  elif 'linux' in platform:
+                      portable_tar = os.path.join('dist', f'Tether-linux-{arch}-portable.tar.gz')
+                      with tarfile.open(portable_tar, 'w:gz') as tf:
+                          tf.add(found_bin, arcname='Tether')
+                      staged_release.add(os.path.basename(portable_tar))
+                      print(f'Packaged portable Linux tarball: {portable_tar}')
+
+              # Generate updater fragment if updater signature was captured
+              if tauri_plat and target_sigs:
+                  sig_keys = list(target_sigs.keys())
+                  sig_keys.sort(key=lambda s: 0 if any(k in s for k in ['.app.tar.gz.sig', '-setup.exe.sig', '.AppImage.sig', '.nsis.zip.sig']) else 1)
+                  for sig_name in sig_keys:
+                      bundle_name = sig_name[:-4]
+                      if bundle_name in target_staged or bundle_name in staged_release:
+                          meta = {
+                              'platform': tauri_plat,
+                              'filename': bundle_name,
+                              'signature': target_sigs[sig_name]
+                          }
+                          meta_file = os.path.join('dist', f'updater-{tauri_plat}.json')
+                          with open(meta_file, 'w', encoding='utf-8') as mf:
+                              json.dump(meta, mf, indent=2)
+                          print(f'Generated updater fragment {meta_file}: {tauri_plat} -> {bundle_name}')
+                          break
+          "
+
+          echo "Staged clean assets ready for release:"
+          ls -la dist/
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-assets-${{ matrix.platform }}
+          path: dist/*
+          retention-days: 1
+          if-no-files-found: error
+
+  release:
+    name: Create Release & Publish Assets
+    needs: build
+    runs-on: bp-ubuntu-latest-x64-4x
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-assets-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate release notes
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+        run: |
+          python3 .github/scripts/generate_release_notes.py \
+            --tag "${GITHUB_REF_NAME}" \
+            --repository "${{ github.repository }}" \
+            --summary-output RELEASE_NOTES_SUMMARY.md \
+            --full-output RELEASE_NOTES.md
+
+      - name: Ensure release notes files exist
+        shell: bash
+        run: |
+          if [ ! -s RELEASE_NOTES.md ]; then
+            printf 'Tether %s\n' "${GITHUB_REF_NAME}" > RELEASE_NOTES.md
+          fi
+
+      - name: Generate latest.json manifest
+        shell: bash
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+        run: |
+          python3 -c "
+          import os, json, glob
+          from datetime import datetime, timezone
+
+          fragments = glob.glob('release-assets/updater-*.json')
+          print(f'Found fragments: {fragments}')
+
+          if not fragments:
+              print('No updater fragments present. Skipping latest.json generation.')
+              exit(0)
+
+          tag = os.environ.get('GITHUB_REF_NAME', '')
+          clean_version = tag.lstrip('v')
+
+          notes = f'Tether {tag}'
+          if os.path.isfile('RELEASE_NOTES_SUMMARY.md'):
+              with open('RELEASE_NOTES_SUMMARY.md', 'r', encoding='utf-8') as nf:
+                  summary_content = nf.read().strip()
+                  if summary_content:
+                      notes = summary_content
+
+          manifest = {
+              'version': clean_version,
+              'notes': notes,
+              'pub_date': datetime.now(timezone.utc).isoformat(),
+              'platforms': {}
+          }
+
+          repo = os.environ.get('GITHUB_REPOSITORY', 'ze6n/tether')
+          base_url = f'https://github.com/{repo}/releases/download/{tag}'
+
+          for fpath in fragments:
+              try:
+                  with open(fpath, 'r', encoding='utf-8') as f:
+                      data = json.load(f)
+                  plat = data.get('platform')
+                  filename = data.get('filename')
+                  sig = data.get('signature')
+                  if plat and filename and sig:
+                      manifest['platforms'][plat] = {
+                          'signature': sig,
+                          'url': f'{base_url}/{filename}'
+                      }
+                      print(f'Mapped {plat} -> {filename}')
+              except Exception as e:
+                  print(f'Error reading {fpath}: {e}')
+              finally:
+                  os.remove(fpath)
+
+          manifest_path = os.path.join('release-assets', 'latest.json')
+          with open(manifest_path, 'w', encoding='utf-8') as out:
+              json.dump(manifest, out, indent=2)
+
+          print('Generated latest.json content:')
+          print(json.dumps(manifest, indent=2))
+          "
+
+          echo "Release assets ready for upload:"
+          ls -la release-assets/
+
+      - name: Create release and upload assets
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          MAX_RETRIES=3
+          COUNT=0
+          CREATED=false
+          until [ "$COUNT" -ge "$MAX_RETRIES" ]; do
+            echo "Creating or verifying release for ${GITHUB_REF_NAME} (attempt $((COUNT+1))/$MAX_RETRIES)..."
+            if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+              echo "Release ${GITHUB_REF_NAME} already exists."
+              CREATED=true
+              break
+            fi
+            if gh release create "${GITHUB_REF_NAME}" \
+              --title "${GITHUB_REF_NAME}" \
+              --notes-file RELEASE_NOTES.md \
+              --draft=false \
+              --prerelease=false; then
+              echo "Release ${GITHUB_REF_NAME} created successfully."
+              CREATED=true
+              break
+            fi
+            COUNT=$((COUNT+1))
+            sleep 5
+          done
+
+          if [ "$CREATED" != "true" ]; then
+            echo "Failed to create or verify release ${GITHUB_REF_NAME}."
+            exit 1
+          fi
+
+          if ls release-assets/* 1> /dev/null 2>&1; then
+            COUNT=0
+            UPLOADED=false
+            until [ "$COUNT" -ge "$MAX_RETRIES" ]; do
+              echo "Uploading assets to ${GH_REPO} release ${GITHUB_REF_NAME} (attempt $((COUNT+1))/$MAX_RETRIES)..."
+              if gh release upload "${GITHUB_REF_NAME}" release-assets/* --clobber; then
+                echo "Upload to ${GH_REPO} successful."
+                UPLOADED=true
+                break
+              fi
+              COUNT=$((COUNT+1))
+              sleep 5
+            done
+
+            if [ "$UPLOADED" != "true" ]; then
+              echo "Failed to upload release assets."
+              exit 1
+            fi
+          fi
+
+      - name: Delete workflow artifacts
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ARTIFACT_IDS=$(gh api \
+            "/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" \
+            --paginate \
+            --jq '.artifacts[].id')
+
+          if [ -z "$ARTIFACT_IDS" ]; then
+            echo "No workflow artifacts found to delete."
+            exit 0
+          fi
+
+          for id in $ARTIFACT_IDS; do
+            echo "Deleting artifact ${id}..."
+            gh api -X DELETE "/repos/${{ github.repository }}/actions/artifacts/${id}"
+          done
