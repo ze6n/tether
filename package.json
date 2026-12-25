@@ -1,0 +1,10 @@
+{
+  "name": "tether",
+  "version": "26.6.6",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "desktop",
+    "ui"
+  ]
+}
