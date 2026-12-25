@@ -1,6 +1,21 @@
 pub mod crypto;
 pub mod db;
+pub mod history;
+pub mod pty;
 pub mod vault;
+
+#[tauri::command]
+fn read_clipboard() -> Result<String, String> {
+    let mut clipboard = arboard::Clipboard::new().map_err(|e| e.to_string())?;
+    clipboard.get_text().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn write_clipboard(text: String) -> Result<(), String> {
+    let mut clipboard = arboard::Clipboard::new().map_err(|e| e.to_string())?;
+    clipboard.set_text(text).map_err(|e| e.to_string())
+}
+
 
 #[cfg(target_os = "macos")]
 fn set_traffic_lights_hidden(window: &tauri::WebviewWindow, hidden: bool) {
@@ -355,6 +370,7 @@ pub fn run() {
                 .button_id("titlebar-maximize")
                 .build(),
         )
+        .manage(pty::PtyManager::new())
         .manage(vault::VaultState(crypto::VaultKeyManager::new()))
         .setup(|app| {
             use tauri::Manager;
@@ -456,6 +472,13 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             show_traffic_lights,
+            read_clipboard,
+            write_clipboard,
+            pty::spawn_pty,
+            pty::write_pty,
+            pty::resize_pty,
+            pty::close_pty,
+            history::get_terminal_history,
             vault::get_keys,
             vault::get_key_private,
             vault::save_key,

@@ -25,6 +25,8 @@ zeroize = { version = "1", features = ["derive"] }
 keyring = "2"
 hex = "0.4"
 base64 = "0.22"
+portable-pty = "0.9"
+arboard = "3.7.0"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
