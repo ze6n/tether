@@ -11,6 +11,13 @@ export interface Tab {
 
 export type DashboardSection = "hosts" | "sftp" | "keys" | "known-hosts" | "logs";
 
+export interface DiscoveredHost {
+  alias: string;
+  hostname: string;
+  username: string;
+  port: number;
+}
+
 export interface StoredHost {
   id: string;
   ip: string;
@@ -36,6 +43,12 @@ export interface StoredSftpConnection {
 
 export type RemoteHostTarget = StoredHost | StoredSftpConnection;
 
+export interface HostOsDetectedPayload {
+  hostId: string;
+  osName: string;
+  tabId?: string;
+}
+
 export interface HostFormData {
   ip: string;
   label: string;
@@ -51,33 +64,6 @@ export interface SftpFormData {
   port: number | string;
   username: string;
   password: string;
-}
-
-export interface StoredKnownHost {
-  id: string;
-  hostname: string;
-  port: number;
-  keyType: string;
-  publicKey: string;
-  fingerprint: string;
-  createdAt: number;
-}
-
-export interface HostOsDetectedPayload {
-  hostId: string;
-  osName: string;
-  tabId?: string;
-}
-
-export interface HostVerificationRequest {
-  verificationId: string;
-  tabId: string;
-  hostname: string;
-  port: number;
-  keyType: string;
-  fingerprint: string;
-  status: "not_found" | "mismatch";
-  previousFingerprint?: string;
 }
 
 export interface LocalFileItem {
@@ -158,3 +144,25 @@ export interface TransferQueueItem {
   error?: string;
   created_at: number;
 }
+
+export interface StoredKnownHost {
+  id: string;
+  hostname: string;
+  port: number;
+  keyType: string;
+  publicKey: string;
+  fingerprint: string;
+  createdAt: number;
+}
+
+export interface HostVerificationRequest {
+  verificationId: string;
+  tabId: string;
+  hostname: string;
+  port: number;
+  keyType: string;
+  fingerprint: string;
+  status: "not_found" | "mismatch";
+  previousFingerprint?: string;
+}
+

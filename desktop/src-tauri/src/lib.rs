@@ -7,6 +7,9 @@ pub mod os_detector;
 pub mod pty;
 pub mod sftp;
 pub mod ssh;
+mod ssh_config;
+mod ssh_discovery;
+mod ssh_watcher;
 pub mod vault;
 
 pub mod context_menu_win;
@@ -491,6 +494,8 @@ pub fn run() {
 
             let db_state = db::init_db(app.handle())?;
             app.manage(db_state);
+            app.manage(ssh_watcher::WatchState::default());
+            ssh_watcher::start(app.handle());
 
             if let Some(window) = app.get_webview_window("main") {
                 #[cfg(target_os = "macos")]
@@ -598,6 +603,8 @@ pub fn run() {
             vault::get_key_private,
             vault::save_key,
             vault::delete_key,
+            ssh_watcher::get_pending_ssh_hosts,
+            ssh_watcher::review_ssh_hosts,
             vault::get_hosts,
             vault::save_host,
             vault::delete_host,

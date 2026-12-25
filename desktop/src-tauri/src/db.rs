@@ -39,6 +39,11 @@ pub fn init_db(app_handle: &tauri::AppHandle) -> Result<DbState, Box<dyn std::er
             updated_at INTEGER NOT NULL
         );
 
+        CREATE TABLE IF NOT EXISTS ssh_discovery (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            snapshot_encrypted BLOB NOT NULL
+        );
+
         CREATE TABLE IF NOT EXISTS hosts (
             id TEXT PRIMARY KEY,
             label TEXT,

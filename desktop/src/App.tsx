@@ -6,6 +6,7 @@ import { Tab, StoredHost, HostOsDetectedPayload, HostVerificationRequest, Remote
 import { TitleBar } from "./components/TitleBar";
 import { NewTabSearch } from "./components/NewTabSearch";
 import { TerminalView } from "./components/TerminalView";
+import { SshConfigPrompt } from "./components/SshConfigPrompt";
 import { DashboardView } from "./components/DashboardView";
 import { FileManagerSplitView } from "./components/files/FileManagerSplitView";
 import { HostVerificationModal } from "./components/HostVerificationModal";
@@ -14,6 +15,7 @@ import "./App.css";
 const appWindow = getCurrentWindow();
 
 function App() {
+  const [hostRevision, setHostRevision] = useState(0);
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string>("home");
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -388,6 +390,7 @@ function App() {
           if (activeTabId === "home") {
             return (
               <DashboardView
+                hostRevision={hostRevision}
                 onOpenLocalTerminal={handleOpenLocalTerminal}
                 onConnectHost={handleConnectHost}
                 onConnectSftpHost={(host) => {
@@ -400,6 +403,9 @@ function App() {
 
           return null;
         })()}
+        {!activeVerification && (
+          <SshConfigPrompt onImported={() => setHostRevision((n) => n + 1)} />
+        )}
       </main>
 
       {/* Global SSH Host Verification Dialog (TOFU & Mismatch Alert) */}

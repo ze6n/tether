@@ -16,12 +16,13 @@ const SECTION_TITLES: Record<DashboardSection, string> = {
 }
 
 interface DashboardViewProps {
+  hostRevision: number
   onOpenLocalTerminal: () => void
   onConnectHost?: (host: StoredHost) => void
   onConnectSftpHost?: (connection: StoredSftpConnection) => void
 }
 
-export function DashboardView({ onOpenLocalTerminal, onConnectHost, onConnectSftpHost }: DashboardViewProps) {
+export function DashboardView({ hostRevision, onOpenLocalTerminal, onConnectHost, onConnectSftpHost }: DashboardViewProps) {
   const [activeSection, setActiveSection] = useState<DashboardSection>("hosts")
 
   return (
@@ -40,6 +41,7 @@ export function DashboardView({ onOpenLocalTerminal, onConnectHost, onConnectSft
       <SidebarInset className="flex flex-1 flex-col h-full min-h-0 bg-background select-none overflow-hidden">
         {activeSection === "hosts" ? (
           <HostsView
+            hostRevision={hostRevision}
             onOpenLocalTerminal={onOpenLocalTerminal}
             onConnectHost={onConnectHost}
           />

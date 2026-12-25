@@ -310,10 +310,56 @@ pub fn get_hosts(
     Ok(list)
 }
 
+pub(crate) fn import_hosts(
+    conn: &mut rusqlite::Connection,
+    vault: &VaultKeyManager,
+    current: Vec<crate::ssh_config::Candidate>,
+    reviewed: Vec<Vec<crate::ssh_config::Candidate>>,
+    mut selected: std::collections::BTreeMap<String, String>,
+) -> Result<(), String> {
+    use crate::ssh_discovery::{scan, Snapshot};
+
+    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    scan(&tx, vault, current)?;
+    let mut snapshot = Snapshot::load(&tx, vault)?.ok_or("Missing SSH snapshot")?;
+    if snapshot.groups() != reviewed {
+        return Err("SSH hosts changed".into());
+    }
+
+    let now = now_millis();
+    for group in reviewed {
+        let mut added = false;
+        for host in group {
+            let username = selected.remove(&host.alias);
+            snapshot.resolve(&host.alias, username.is_some());
+            let Some(username) = username else { continue };
+            let username = username.trim();
+            if added || username.is_empty() || username.eq_ignore_ascii_case("git")
+                || (!host.username.is_empty() && host.username.trim() != username)
+            {
+                return Err("Invalid SSH selection".into());
+            }
+            added = true;
+            tx.execute(
+                "INSERT INTO hosts (id, label, port, hostname_encrypted, username_encrypted, created_at, updated_at)
+                 VALUES ('host_' || lower(hex(randomblob(16))), ?1, ?2, ?3, ?4, ?5, ?5)",
+                params![host.alias, host.port, vault.encrypt(host.hostname.as_bytes())?,
+                        vault.encrypt(username.as_bytes())?, now],
+            ).map_err(|e| e.to_string())?;
+        }
+    }
+    if !selected.is_empty() {
+        return Err("Unknown SSH selection".into());
+    }
+    snapshot.store(&tx, vault)?;
+    tx.commit().map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn save_host(
     db: State<'_, DbState>,
     vault: State<'_, VaultState>,
+    discovery: State<'_, crate::ssh_watcher::WatchState>,
     payload: SaveHostPayload,
 ) -> Result<StoredHostDto, String> {
     let mut db_guard = db
@@ -388,6 +434,7 @@ pub fn save_host(
         .flatten();
 
     conn.commit().map_err(|e| e.to_string())?;
+    discovery.hosts_changed.store(true, std::sync::atomic::Ordering::Release);
 
     Ok(StoredHostDto {
         id: host_id,

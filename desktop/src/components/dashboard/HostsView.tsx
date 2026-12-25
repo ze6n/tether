@@ -22,6 +22,7 @@ import { OsIcon } from "../OsIcon"
 import type { StoredHost, HostFormData, HostOsDetectedPayload } from "../../types"
 
 interface HostsViewProps {
+  hostRevision: number
   onOpenLocalTerminal: () => void
   onAddHost?: () => void
   onConnectHost?: (host: StoredHost) => void
@@ -109,7 +110,7 @@ export async function loadSavedHosts(): Promise<StoredHost[]> {
   }
 }
 
-export function HostsView({ onOpenLocalTerminal, onAddHost, onConnectHost }: HostsViewProps) {
+export function HostsView({ hostRevision, onOpenLocalTerminal, onAddHost, onConnectHost }: HostsViewProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [editingHostId, setEditingHostId] = useState<string | null>(null)
   const [formData, setFormData] = useState<HostFormData>(loadDraft)
@@ -130,7 +131,7 @@ export function HostsView({ onOpenLocalTerminal, onAddHost, onConnectHost }: Hos
     return () => {
       unlistenPromise.then((fn) => fn())
     }
-  }, [])
+  }, [hostRevision])
 
   const closeSheet = () => {
     setIsOpen(false)
